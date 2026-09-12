@@ -189,14 +189,18 @@ export function DashboardPage() {
                     <Statistic
                       title="Total Discount"
                       value={summary.total.discount_value}
-                      formatter={(v) => formatINR(Number(v))}
-                      suffix={
-                        <span style={{ fontSize: 14, color: token.colorPrimary }}>
-                          {summary.total.discount_pct === null
-                            ? ''
-                            : `(${summary.total.discount_pct}%)`}
+                      formatter={(v) => (
+                        <span style={{ whiteSpace: 'nowrap' }}>
+                          {formatINR(Number(v))}
+                          {summary.total.discount_pct !== null && (
+                            <span
+                              style={{ fontSize: 14, color: token.colorPrimary, marginLeft: 8 }}
+                            >
+                              ({summary.total.discount_pct}%)
+                            </span>
+                          )}
                         </span>
-                      }
+                      )}
                     />
                   </Card>
                 </Col>
