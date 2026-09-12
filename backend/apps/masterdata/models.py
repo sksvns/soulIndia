@@ -1,4 +1,8 @@
+from decimal import Decimal
+
 from django.db import models
+
+DEFAULT_GROSS_EARNING_PCT = Decimal("5.00")
 
 
 class DimBrand(models.Model):
@@ -42,6 +46,47 @@ class BrandUploadConfig(models.Model):
 
     def __str__(self):
         return f"{self.brand.brand_code}/{self.product_line}"
+
+
+class BrandGrossEarningRate(models.Model):
+    """A brand's gross-earning percentage for a date range -- period-
+    aware, not one flat value: a brand can have several of these over
+    time, and the Dashboard's Gross Earning stat (apps.analytics.queries.
+    gross_earning) applies whichever period was actually in effect on
+    each sale's own date. Any date not covered by an explicit period
+    here falls back to DEFAULT_GROSS_EARNING_PCT.
+
+    Periods for the same brand are never allowed to overlap -- adding or
+    editing one that would overlap existing period(s) truncates/splits/
+    deletes them instead (apps.masterdata.gross_earning_rates), always
+    previewed and confirmed by the user first, never silent.
+    """
+
+    rate_id = models.BigAutoField(primary_key=True)
+    brand = models.ForeignKey(
+        DimBrand, on_delete=models.PROTECT, related_name="gross_earning_rates"
+    )
+    start_date = models.DateField()
+    end_date = models.DateField(
+        blank=True, null=True, help_text="Open-ended (in effect indefinitely) if blank."
+    )
+    percentage = models.DecimalField(max_digits=5, decimal_places=2)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "brand_gross_earning_rate"
+        ordering = ["brand", "start_date"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(end_date__isnull=True)
+                | models.Q(end_date__gte=models.F("start_date")),
+                name="gross_earning_rate_end_after_start",
+            ),
+        ]
+
+    def __str__(self):
+        end = self.end_date.isoformat() if self.end_date else "open"
+        return f"{self.brand.brand_code} {self.start_date.isoformat()}..{end} @ {self.percentage}%"
 
 
 class DimStore(models.Model):

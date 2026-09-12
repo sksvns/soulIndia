@@ -1,9 +1,19 @@
 """Analytics read-path: raw SQL over the materialized views only -- never
 scans fact_sales directly (plan.md Day 7). Every function accepts already-
 validated filter values; callers (views.py) own request-param parsing.
+
+gross_earning() is a deliberate exception: BrandGrossEarningRate periods
+are day-precise and can change mid-month, finer than any materialized
+view's month grain, so it has to reach fact_sales directly to be
+period-aware (client feedback) rather than applying one flat rate to
+the whole selected range.
 """
 
+from decimal import Decimal
+
 from django.db import connection
+
+from apps.masterdata.models import DEFAULT_GROSS_EARNING_PCT
 
 from .filters import build_where
 
@@ -67,6 +77,7 @@ def dashboard_summary(brand_ids: list[int], filters: dict = None) -> dict:
         if not total["mrp_value"]
         else round(100 * (1 - total["net_value"] / total["mrp_value"]), 2)
     )
+    total["gross_earning"] = gross_earning(brand_ids, filters)
     return {"total": total, "breakdown": breakdown, "granularity": granularity}
 
 
@@ -180,6 +191,71 @@ def _dashboard_weekly_breakdown(
         row["label"] = f"Week {i + 1}"
         del row["week_start"]
     return rows
+
+
+def gross_earning(brand_ids: list[int], filters: dict = None) -> Decimal:
+    """Net sales x whichever gross-earning rate was actually in effect
+    on each sale's own date (masterdata.BrandGrossEarningRate), falling
+    back to DEFAULT_GROSS_EARNING_PCT for any date with no configured
+    period. Period-aware by design: a rate change partway through the
+    selected range applies to each side of that change separately, not
+    one flat rate applied to the whole total.
+
+    Pre-aggregates fact_sales to one row per (brand, sale_date) first --
+    far fewer groups than raw rows -- then LATERAL-joins each against
+    whichever rate period covers that date, rather than a per-row
+    lookup. Same filter columns/aliases as _dashboard_weekly_breakdown's
+    fact_sales join (build_where("fact_sales", ...)), so a category/
+    sub_category/store selection narrows this the same way it narrows
+    every other Dashboard tile.
+    """
+    filters = filters or {}
+    where_sql, where_params = build_where("fact_sales", filters)
+    extra_where = f"AND {where_sql}" if where_sql else ""
+
+    date_conditions = []
+    if filters.get("financial_year"):
+        date_conditions.append("c.financial_year = %(financial_year)s")
+    if filters.get("month"):
+        date_conditions.append("c.month_no = %(month_no)s")
+    extra_date_where = f"AND {' AND '.join(date_conditions)}" if date_conditions else ""
+
+    sql = f"""
+        WITH daily AS (
+            SELECT f.brand_id, c.date AS sale_date, SUM(f.net_value) AS net_value
+            FROM fact_sales f
+            JOIN dim_calendar c ON c.date_id = f.date_id
+            JOIN dim_product p ON p.product_id = f.product_id
+            JOIN dim_store st ON st.store_id = f.store_id
+            WHERE f.brand_id = ANY(%(brand_ids)s)
+              {extra_date_where}
+              {extra_where}
+            GROUP BY f.brand_id, c.date
+        )
+        SELECT COALESCE(SUM(daily.net_value * COALESCE(rate.percentage, %(default_pct)s) / 100), 0)
+            AS gross_earning
+        FROM daily
+        LEFT JOIN LATERAL (
+            SELECT r.percentage
+            FROM brand_gross_earning_rate r
+            WHERE r.brand_id = daily.brand_id
+              AND daily.sale_date >= r.start_date
+              AND (r.end_date IS NULL OR daily.sale_date <= r.end_date)
+            ORDER BY r.start_date DESC
+            LIMIT 1
+        ) rate ON true
+    """
+    params = {
+        "brand_ids": brand_ids,
+        "financial_year": filters.get("financial_year"),
+        "month_no": filters.get("month"),
+        "default_pct": DEFAULT_GROSS_EARNING_PCT,
+        **where_params,
+    }
+    with connection.cursor() as cursor:
+        cursor.execute(sql, params)
+        row = cursor.fetchone()
+    return row[0] if row and row[0] is not None else Decimal("0")
 
 
 def dashboard_filter_options(brand_ids: list[int]) -> dict:

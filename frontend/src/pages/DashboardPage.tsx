@@ -157,7 +157,7 @@ export function DashboardPage() {
           {summary && (
             <>
               <Row gutter={16}>
-                <Col span={6}>
+                <Col flex="1">
                   <Card>
                     <Statistic
                       title="Quantity Sold"
@@ -166,7 +166,7 @@ export function DashboardPage() {
                     />
                   </Card>
                 </Col>
-                <Col span={6}>
+                <Col flex="1">
                   <Card>
                     <Statistic
                       title="MRP Sales"
@@ -175,7 +175,7 @@ export function DashboardPage() {
                     />
                   </Card>
                 </Col>
-                <Col span={6}>
+                <Col flex="1">
                   <Card>
                     <Statistic
                       title="Net Sales"
@@ -184,7 +184,7 @@ export function DashboardPage() {
                     />
                   </Card>
                 </Col>
-                <Col span={6}>
+                <Col flex="1">
                   <Card>
                     <Statistic
                       title={
@@ -198,6 +198,15 @@ export function DashboardPage() {
                         </span>
                       }
                       value={summary.total.discount_value}
+                      formatter={(v) => formatINR(Number(v))}
+                    />
+                  </Card>
+                </Col>
+                <Col flex="1">
+                  <Card>
+                    <Statistic
+                      title="Gross Earning"
+                      value={summary.total.gross_earning}
                       formatter={(v) => formatINR(Number(v))}
                     />
                   </Card>
