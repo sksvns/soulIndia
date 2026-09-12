@@ -59,6 +59,14 @@ def dashboard_summary(brand_ids: list[int], filters: dict = None) -> dict:
         "discount_value": sum((row["discount_value"] or 0) for row in breakdown),
         "quantity": sum((row["quantity"] or 0) for row in breakdown),
     }
+    # Same blended discount_pct formula used by every ranking/breakdown
+    # query in this module (SUM(net)/SUM(mrp), not an average of each
+    # row's own discount_pct) -- consistent with what those pages show.
+    total["discount_pct"] = (
+        None
+        if not total["mrp_value"]
+        else round(100 * (1 - total["net_value"] / total["mrp_value"]), 2)
+    )
     return {"total": total, "breakdown": breakdown, "granularity": granularity}
 
 

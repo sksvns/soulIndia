@@ -96,6 +96,8 @@ def test_dashboard_summary_matches_hand_computed_totals_to_the_paisa(loaded_kill
     assert result["total"]["net_value"] == EXPECTED_TOTAL_NET
     assert result["total"]["discount_value"] == EXPECTED_TOTAL_DISCOUNT
     assert result["total"]["quantity"] == EXPECTED_TOTAL_QTY
+    # 100 * (1 - 3055/3699) -- same blended formula every ranking page uses.
+    assert result["total"]["discount_pct"] == Decimal("17.41")
 
     # All of KILLER_GOOD_ROWS falls in the same financial year (23-24), so
     # the year breakdown is a single row matching the brand-wide total --
@@ -105,6 +107,20 @@ def test_dashboard_summary_matches_hand_computed_totals_to_the_paisa(loaded_kill
     assert set(by_year) == {"23-24"}
     assert by_year["23-24"]["net_value"] == EXPECTED_TOTAL_NET
     assert by_year["23-24"]["mrp_value"] == EXPECTED_TOTAL_MRP
+
+
+@pytest.mark.django_db
+def test_dashboard_summary_discount_pct_is_null_for_a_brand_with_no_data(
+    killer_brand_and_config,
+):
+    """mrp_value == 0 (no sales at all) must not divide by zero -- same
+    NULL-guard the SQL discount_pct CASE WHEN uses everywhere else."""
+    brand, _config = killer_brand_and_config
+
+    result = queries.dashboard_summary([brand.brand_id])
+
+    assert result["total"]["mrp_value"] == 0
+    assert result["total"]["discount_pct"] is None
 
 
 @pytest.mark.django_db

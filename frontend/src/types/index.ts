@@ -32,7 +32,11 @@ export interface DashboardBreakdownRow extends Totals {
 }
 
 export interface DashboardSummary {
-  total: Totals
+  // Blended discount_pct over the whole selection (SUM(net)/SUM(mrp),
+  // same formula every ranking page uses) -- unlike breakdown rows,
+  // which don't carry their own discount_pct (the Dashboard computes
+  // that client-side per row for chart tooltips, see discountPct()).
+  total: Totals & { discount_pct: number | null }
   breakdown: DashboardBreakdownRow[]
   granularity: DashboardGranularity
   brand_code: string | null
