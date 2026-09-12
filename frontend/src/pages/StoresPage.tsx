@@ -37,6 +37,12 @@ const columns: ColumnsType<StorePerfRow> = [
   { title: 'Net Sales', dataIndex: 'net_value', align: 'right', render: (v: number) => formatINR(v) },
   { title: 'Quantity', dataIndex: 'quantity', align: 'right', render: (v: number) => formatNumber(v) },
   {
+    title: 'Avg Qty/Month',
+    dataIndex: 'avg_qty_per_month',
+    align: 'right',
+    render: (v: number) => formatNumber(v),
+  },
+  {
     title: 'Discount %',
     dataIndex: 'discount_pct',
     align: 'right',

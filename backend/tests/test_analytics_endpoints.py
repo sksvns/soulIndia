@@ -174,6 +174,27 @@ def test_stores_endpoint_returns_top10(loaded_killer_data, super_admin_user):
     assert response.data["total_count"] == 1
     assert response.data["page"] == 1
     assert response.data["page_size"] == "10"
+    assert response.data["results"][0]["avg_qty_per_month"] is not None
+
+
+@pytest.mark.django_db
+def test_stores_endpoint_store_search_matches_name_or_code(loaded_killer_data, super_admin_user):
+    """Store is "AADARSH ENTERPRISES - DUMRAO" / code "ESIS170"."""
+    client = _authed_client(super_admin_user)
+
+    by_name = client.get(
+        "/api/analytics/stores/", {"brand_code": "KILLER", "store_search": "aadarsh"}
+    )
+    by_code = client.get(
+        "/api/analytics/stores/", {"brand_code": "KILLER", "store_search": "ESIS"}
+    )
+    no_match = client.get(
+        "/api/analytics/stores/", {"brand_code": "KILLER", "store_search": "nonexistent"}
+    )
+
+    assert by_name.data["total_count"] == 1
+    assert by_code.data["total_count"] == 1
+    assert no_match.data["total_count"] == 0
 
 
 @pytest.mark.django_db

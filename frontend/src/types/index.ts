@@ -100,6 +100,10 @@ export interface Filters {
   month?: number
   season?: string
   store?: string
+  // Free-text substring match against store name OR code (Stores page's
+  // search box) -- distinct from `store`, which is an exact-match
+  // dropdown value used elsewhere.
+  store_search?: string
   city?: string
   zone?: string
   category?: string
@@ -129,6 +133,9 @@ export interface StorePerfRow {
   discount_value: number
   quantity: number
   discount_pct: number | null
+  // quantity / count of distinct months that actually have data --
+  // never divided by a fixed 12 (client feedback: "avg qty per month").
+  avg_qty_per_month: number
 }
 
 // Every category (client feedback: never capped at a top-N, grouped by
