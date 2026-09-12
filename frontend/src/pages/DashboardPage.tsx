@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Row, Col, Card, Statistic, Spin, Empty, Alert, Typography } from 'antd'
+import { Row, Col, Card, Statistic, Spin, Empty, Alert, theme } from 'antd'
 import ReactECharts from 'echarts-for-react'
 import { fetchDashboardSummary } from '../api/analytics'
 import { useFilters } from '../filters/FilterContext'
@@ -82,6 +82,7 @@ function breakdownChartOption(summary: DashboardSummary) {
 }
 
 export function DashboardPage() {
+  const { token } = theme.useToken()
   // Deliberately local, not the shared FilterContext -- brand is optional
   // here (client feedback: "all brands combined" is the default view),
   // unlike Stores/Categories/Trends, which always require exactly one.
@@ -189,11 +190,14 @@ export function DashboardPage() {
                       title="Total Discount"
                       value={summary.total.discount_value}
                       formatter={(v) => formatINR(Number(v))}
+                      suffix={
+                        <span style={{ fontSize: 14, color: token.colorPrimary }}>
+                          {summary.total.discount_pct === null
+                            ? ''
+                            : `(${summary.total.discount_pct}%)`}
+                        </span>
+                      }
                     />
-                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      Avg discount:{' '}
-                      {summary.total.discount_pct === null ? '—' : `${summary.total.discount_pct}%`}
-                    </Typography.Text>
                   </Card>
                 </Col>
               </Row>
