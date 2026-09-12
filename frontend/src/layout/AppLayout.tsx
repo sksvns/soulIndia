@@ -7,6 +7,7 @@ import {
   AppstoreOutlined,
   LineChartOutlined,
   UploadOutlined,
+  PercentageOutlined,
   DeleteOutlined,
   UserOutlined,
   LogoutOutlined,
@@ -33,6 +34,7 @@ const NAV_ITEMS = [
   { key: '/fits', label: childLabel('Fit') },
   { key: '/trends', icon: <LineChartOutlined />, label: 'Trends' },
   { key: '/upload', icon: <UploadOutlined />, label: 'Upload' },
+  { key: '/gross-earning-rates', icon: <PercentageOutlined />, label: 'Gross %' },
   { key: '/delete-data', icon: <DeleteOutlined />, label: 'Delete Data' },
 ]
 
@@ -101,6 +103,7 @@ export function AppLayout() {
             </Header>
             {![
               '/upload',
+              '/gross-earning-rates',
               '/delete-data',
               '/',
               '/stores',

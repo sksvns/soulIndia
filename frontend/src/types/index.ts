@@ -36,7 +36,11 @@ export interface DashboardSummary {
   // same formula every ranking page uses) -- unlike breakdown rows,
   // which don't carry their own discount_pct (the Dashboard computes
   // that client-side per row for chart tooltips, see discountPct()).
-  total: Totals & { discount_pct: number | null }
+  // gross_earning = net sales x whichever GrossEarningRate period was
+  // actually in effect on each sale's own date (period-aware, not one
+  // flat rate for the whole selection -- see apps.analytics.queries.
+  // gross_earning server-side).
+  total: Totals & { discount_pct: number | null; gross_earning: number }
   breakdown: DashboardBreakdownRow[]
   granularity: DashboardGranularity
   brand_code: string | null
@@ -385,4 +389,40 @@ export interface MonthWithData {
   month_name: string
   row_count: number
   quantity: number
+}
+
+// A brand's gross-earning percentage for one date range (end_date null
+// means open-ended, in effect until superseded). percentage arrives as
+// a string (DRF DecimalField) -- rendered as-is, never re-rounded.
+export interface GrossEarningRate {
+  rate_id: number
+  brand_code: string
+  start_date: string
+  end_date: string | null
+  percentage: string
+}
+
+// The exact side effects submitting one period causes -- shown to the
+// user for confirmation before anything is written (preview), then
+// returned again once actually applied (change). primary is the period
+// being submitted (rate_id set means editing that one, null means a
+// brand-new period); everything else is a side effect on *other*
+// periods it overlaps (truncated/split/deleted), never silent.
+export interface GrossEarningRatePlan {
+  primary: {
+    rate_id: number | null
+    start_date: string
+    end_date: string | null
+    percentage: string
+  }
+  updates: {
+    rate_id: number
+    percentage: string
+    old_start_date: string
+    old_end_date: string | null
+    new_start_date: string
+    new_end_date: string | null
+  }[]
+  creates: { start_date: string; end_date: string | null; percentage: string }[]
+  deletes: { rate_id: number; start_date: string; end_date: string | null; percentage: string }[]
 }
