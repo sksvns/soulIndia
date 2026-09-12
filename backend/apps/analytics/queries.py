@@ -328,16 +328,30 @@ def store_perf(
     surfaces on rows the final LIMIT/OFFSET actually returns, so an
     out-of-range page (e.g. offset past the last row, or a filter that
     now matches fewer rows than before) would come back with zero rows
-    and no way to read a correct total from them."""
+    and no way to read a correct total from them.
+
+    store_search (client feedback) is a free-text substring match against
+    store_name OR store_code -- separate from build_where's generic
+    engine, which only does exact/IN matches, so it's pulled out of
+    filters and applied directly here rather than added as one more
+    MV_COLUMNS entry."""
+    filters = dict(filters or {})
+    store_search = filters.pop("store_search", None)
     where_sql, where_params = build_where("mv_store_perf", filters)
     extra_where = f"AND {where_sql}" if where_sql else ""
+    if store_search:
+        extra_where += (
+            " AND (store_name ILIKE %(store_search)s OR store_code ILIKE %(store_search)s)"
+        )
+        where_params["store_search"] = f"%{store_search}%"
     agg_sql = f"""
         SELECT
             store_id, store_code, store_name, city, zone,
             SUM(mrp_value) AS mrp_value,
             SUM(net_value) AS net_value,
             SUM(discount_value) AS discount_value,
-            SUM(quantity) AS quantity
+            SUM(quantity) AS quantity,
+            COUNT(DISTINCT (financial_year, month_no)) AS months_with_data
         FROM mv_store_perf
         WHERE brand_id = ANY(%(brand_ids)s) {extra_where}
         GROUP BY store_id, store_code, store_name, city, zone
@@ -346,9 +360,12 @@ def store_perf(
     limit_sql = "LIMIT %(limit)s OFFSET %(offset)s" if limit is not None else ""
     page_sql = f"""
         WITH agg AS ({agg_sql})
-        SELECT *,
+        SELECT
+            store_id, store_code, store_name, city, zone,
+            mrp_value, net_value, discount_value, quantity,
             CASE WHEN mrp_value = 0 THEN NULL
-                 ELSE ROUND(100 * (1 - net_value / mrp_value), 2) END AS discount_pct
+                 ELSE ROUND(100 * (1 - net_value / mrp_value), 2) END AS discount_pct,
+            ROUND(quantity / months_with_data, 2) AS avg_qty_per_month
         FROM agg
         ORDER BY {order_column} DESC NULLS LAST
         {limit_sql}

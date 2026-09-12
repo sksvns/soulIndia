@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Select, Space, Button } from 'antd'
+import { Select, Space, Button, Input } from 'antd'
 import { ClearOutlined } from '@ant-design/icons'
 import { fetchStoreFilterOptions } from '../api/analytics'
 import type { Brand, Filters, StoreFilterOptions } from '../types'
@@ -54,6 +54,14 @@ export function StoresFilterBar({
 }: StoresFilterBarProps) {
   const [options, setOptions] = useState<StoreFilterOptions>(EMPTY_OPTIONS)
   const [optionsLoading, setOptionsLoading] = useState(false)
+  // Local text mirrors filters.store_search but only pushes up to the
+  // parent (and refetches) on Enter/search/clear, not every keystroke --
+  // synced back when the filter is cleared some other way (e.g. "Clear").
+  const [searchText, setSearchText] = useState(filters.store_search ?? '')
+
+  useEffect(() => {
+    setSearchText(filters.store_search ?? '')
+  }, [filters.store_search])
 
   useEffect(() => {
     let cancelled = false
@@ -82,6 +90,14 @@ export function StoresFilterBar({
         value={brand}
         onChange={onBrandChange}
         options={brands.map((b) => ({ label: b.brand_name, value: b.brand_code }))}
+      />
+      <Input.Search
+        style={{ width: 220 }}
+        placeholder="Search store name or code"
+        allowClear
+        value={searchText}
+        onChange={(e) => setSearchText(e.target.value)}
+        onSearch={(value) => onFilterChange('store_search', value || undefined)}
       />
       <Select
         style={{ width: 120 }}

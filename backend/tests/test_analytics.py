@@ -468,6 +468,91 @@ def test_store_perf_combines_every_brand_when_no_single_brand_requested(
 
 
 @pytest.mark.django_db
+def test_store_perf_avg_qty_per_month_divides_by_distinct_months_with_data(
+    killer_brand_and_config, data_inserter_user
+):
+    """One store, 4 units sold across April and 2 across May -- avg must
+    be qty / count of distinct months actually present (2), i.e. 3.00,
+    not divided by a fixed 12 or by row_count."""
+    from apps.ingestion.models import UploadBatch
+
+    brand, config = killer_brand_and_config
+    rows = [
+        {
+            **KILLER_GOOD_ROWS[0],
+            "BILL NO \nINVOICE NO": 1,
+            "NEW DATE": date(2023, 4, 5),
+            "QTY \nSALE": 4,
+        },
+        {
+            **KILLER_GOOD_ROWS[0],
+            "BILL NO \nINVOICE NO": 2,
+            "NEW DATE": date(2023, 5, 10),
+            "QTY \nSALE": 2,
+        },
+    ]
+    batch = UploadBatch.objects.create(
+        brand=brand,
+        config=config,
+        uploaded_by=data_inserter_user,
+        file_name="avg_qty.xlsx",
+        object_key="uploads/killer/menswear/avg_qty.xlsx",
+    )
+    result = run_pipeline(brand, config, killer_workbook(rows), "avg_qty.xlsx")
+    assert result.ok, result.errors
+    load_batch(batch, result.rows)
+    refresh_all()
+
+    perf_rows, _ = queries.store_perf([brand.brand_id])
+
+    assert perf_rows[0]["quantity"] == 6
+    assert perf_rows[0]["avg_qty_per_month"] == Decimal("3.00")
+
+
+@pytest.mark.django_db
+def test_store_perf_store_search_matches_name_or_code_substring(
+    killer_brand_and_config, data_inserter_user
+):
+    from apps.ingestion.models import UploadBatch
+
+    brand, config = killer_brand_and_config
+    rows = [
+        {
+            **KILLER_GOOD_ROWS[0],
+            "BILL NO \nINVOICE NO": 1,
+            "STORE CODE": "BOMSTORE1",
+            "NAME": "BOMBAY FASHION HOUSE",
+        },
+        {
+            **KILLER_GOOD_ROWS[0],
+            "BILL NO \nINVOICE NO": 2,
+            "STORE CODE": "DELSTORE2",
+            "NAME": "DELHI GARMENTS",
+        },
+    ]
+    batch = UploadBatch.objects.create(
+        brand=brand,
+        config=config,
+        uploaded_by=data_inserter_user,
+        file_name="search.xlsx",
+        object_key="uploads/killer/menswear/search.xlsx",
+    )
+    result = run_pipeline(brand, config, killer_workbook(rows), "search.xlsx")
+    assert result.ok, result.errors
+    load_batch(batch, result.rows)
+    refresh_all()
+
+    by_name, _ = queries.store_perf([brand.brand_id], {"store_search": "bombay"})
+    assert [r["store_code"] for r in by_name] == ["BOMSTORE1"]
+
+    by_code, _ = queries.store_perf([brand.brand_id], {"store_search": "DELSTORE"})
+    assert [r["store_code"] for r in by_code] == ["DELSTORE2"]
+
+    no_match, _ = queries.store_perf([brand.brand_id], {"store_search": "nonexistent"})
+    assert no_match == []
+
+
+@pytest.mark.django_db
 def test_store_filter_options_reflects_real_data_only(loaded_trend_data):
     brand = loaded_trend_data
 
