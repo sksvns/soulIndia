@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Row, Col, Card, Statistic, Spin, Empty, Alert, theme } from 'antd'
+import { Card, Statistic, Spin, Empty, Alert, theme } from 'antd'
 import ReactECharts from 'echarts-for-react'
 import { fetchDashboardSummary } from '../api/analytics'
 import { useFilters } from '../filters/FilterContext'
@@ -181,71 +181,65 @@ export function DashboardPage() {
         <Spin spinning={loading}>
           {summary && (
             <>
-              <Row gutter={16}>
-                <Col flex="1">
-                  <Card>
-                    <Statistic
-                      title="Quantity Sold"
-                      value={summary.total.quantity}
-                      formatter={(v) => formatNumber(Number(v))}
-                    />
-                  </Card>
-                </Col>
-                <Col flex="1">
-                  <Card>
-                    <Statistic
-                      title="MRP Sales"
-                      value={summary.total.mrp_value}
-                      formatter={(v) => formatINR(Number(v))}
-                    />
-                  </Card>
-                </Col>
-                <Col flex="1">
-                  <Card>
-                    <Statistic
-                      title="Net Sales"
-                      value={summary.total.net_value}
-                      formatter={(v) => formatINR(Number(v))}
-                    />
-                  </Card>
-                </Col>
-                <Col flex="1">
-                  <Card>
-                    <Statistic
-                      title={
-                        <span>
-                          Total Discount
-                          {summary.total.discount_pct !== null && (
-                            <span style={{ color: token.colorPrimary, marginLeft: 8 }}>
-                              ({summary.total.discount_pct}%)
-                            </span>
-                          )}
-                        </span>
-                      }
-                      value={summary.total.discount_value}
-                      formatter={(v) => formatINR(Number(v))}
-                    />
-                  </Card>
-                </Col>
-                <Col flex="1">
-                  <Card>
-                    <Statistic
-                      title="Gross Earning"
-                      value={summary.total.gross_earning}
-                      formatter={(v) => formatINR(Number(v))}
-                    />
-                  </Card>
-                </Col>
-                <Col flex="1">
-                  <Card>
-                    <Statistic
-                      title="Active Doors"
-                      value={summary.total.active_doors}
-                      formatter={(v) => formatNumber(Number(v))}
-                    />
-                  </Card>
-                </Col>
-              </Row>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+                  gap: 16,
+                }}
+              >
+                <Card>
+                  <Statistic
+                    title="Quantity Sold"
+                    value={summary.total.quantity}
+                    formatter={(v) => formatNumber(Number(v))}
+                  />
+                </Card>
+                <Card>
+                  <Statistic
+                    title="MRP Sales"
+                    value={summary.total.mrp_value}
+                    formatter={(v) => formatINR(Number(v))}
+                  />
+                </Card>
+                <Card>
+                  <Statistic
+                    title="Net Sales"
+                    value={summary.total.net_value}
+                    formatter={(v) => formatINR(Number(v))}
+                  />
+                </Card>
+                <Card>
+                  <Statistic
+                    title={
+                      <span>
+                        Total Discount
+                        {summary.total.discount_pct !== null && (
+                          <span style={{ color: token.colorPrimary, marginLeft: 8 }}>
+                            ({summary.total.discount_pct}%)
+                          </span>
+                        )}
+                      </span>
+                    }
+                    value={summary.total.discount_value}
+                    formatter={(v) => formatINR(Number(v))}
+                  />
+                </Card>
+                <Card>
+                  <Statistic
+                    title="Gross Earning"
+                    value={summary.total.gross_earning}
+                    formatter={(v) => formatINR(Number(v))}
+                  />
+                </Card>
+                <Card>
+                  <Statistic
+                    title="Active Doors"
+                    value={summary.total.active_doors}
+                    formatter={(v) => formatNumber(Number(v))}
+                  />
+                </Card>
+              </div>
 
               <Card
                 title={`Sales by ${GRANULARITY_TITLE[summary.granularity]}`}
