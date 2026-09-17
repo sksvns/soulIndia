@@ -29,6 +29,10 @@ export type DashboardGranularity = 'year' | 'month' | 'week'
 
 export interface DashboardBreakdownRow extends Totals {
   label: string
+  // Distinct stores with a sale in this one period -- not summed across
+  // periods anywhere (a store active in more than one period is still
+  // just 1 active door there, see total.active_doors below).
+  active_doors: number
 }
 
 export interface DashboardSummary {
@@ -39,8 +43,11 @@ export interface DashboardSummary {
   // gross_earning = net sales x whichever GrossEarningRate period was
   // actually in effect on each sale's own date (period-aware, not one
   // flat rate for the whole selection -- see apps.analytics.queries.
-  // gross_earning server-side).
-  total: Totals & { discount_pct: number | null; gross_earning: number }
+  // gross_earning server-side). active_doors = distinct stores with a
+  // sale anywhere in the whole filtered range -- queried fresh, never
+  // summed from the breakdown rows (that would double-count a store
+  // active in more than one period).
+  total: Totals & { discount_pct: number | null; gross_earning: number; active_doors: number }
   breakdown: DashboardBreakdownRow[]
   granularity: DashboardGranularity
   brand_code: string | null
