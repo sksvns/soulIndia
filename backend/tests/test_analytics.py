@@ -176,6 +176,9 @@ def test_dashboard_summary_switches_to_weekly_breakdown_when_year_and_month_sele
     assert result["breakdown"][1]["net_value"] == Decimal("-1519.00")  # Apr 15 return
     assert result["breakdown"][2]["net_value"] == Decimal("2450.00")  # Apr 26
     assert result["total"]["net_value"] == EXPECTED_TOTAL_NET
+    # Same store (ESIS170) every week -- weekly path's active_doors too.
+    assert all(row["active_doors"] == 1 for row in result["breakdown"])
+    assert result["total"]["active_doors"] == 1
 
 
 @pytest.mark.django_db
@@ -211,6 +214,79 @@ def loaded_trend_data(killer_brand_and_config, data_inserter_user):
     load_batch(batch, result.rows)
     refresh_all()
     return brand
+
+
+@pytest.mark.django_db
+def test_active_doors_counts_distinct_stores_not_rows(killer_brand_and_config, data_inserter_user):
+    """Same store, 3 rows -- must count as 1 active door, not 3."""
+    from apps.ingestion.models import UploadBatch
+
+    brand, config = killer_brand_and_config
+    batch = UploadBatch.objects.create(
+        brand=brand,
+        config=config,
+        uploaded_by=data_inserter_user,
+        file_name="doors.xlsx",
+        object_key="uploads/killer/menswear/doors.xlsx",
+    )
+    result = run_pipeline(brand, config, killer_workbook(KILLER_GOOD_ROWS), "doors.xlsx")
+    assert result.ok, result.errors
+    load_batch(batch, result.rows)
+    refresh_all()
+
+    assert queries.active_doors([brand.brand_id]) == 1
+
+
+@pytest.mark.django_db
+def test_active_doors_and_dashboard_summary_do_not_double_count_across_periods(
+    killer_brand_and_config, data_inserter_user
+):
+    """2 distinct stores: one active in both April and July, the other
+    only in July. Total active_doors must be 2 (not 3, which double-
+    counting the April+July store would give), while each period's own
+    breakdown row counts only the stores active in that period."""
+    from apps.ingestion.models import UploadBatch
+
+    brand, config = killer_brand_and_config
+    rows = [
+        {
+            **KILLER_GOOD_ROWS[0],
+            "BILL NO \nINVOICE NO": 1,
+            "NEW DATE": date(2023, 4, 5),
+            "STORE CODE": "STORE-A",
+        },
+        {
+            **KILLER_GOOD_ROWS[0],
+            "BILL NO \nINVOICE NO": 2,
+            "NEW DATE": date(2023, 7, 10),
+            "STORE CODE": "STORE-A",
+        },
+        {
+            **KILLER_GOOD_ROWS[0],
+            "BILL NO \nINVOICE NO": 3,
+            "NEW DATE": date(2023, 7, 20),
+            "STORE CODE": "STORE-B",
+        },
+    ]
+    batch = UploadBatch.objects.create(
+        brand=brand,
+        config=config,
+        uploaded_by=data_inserter_user,
+        file_name="doors_multi.xlsx",
+        object_key="uploads/killer/menswear/doors_multi.xlsx",
+    )
+    result = run_pipeline(brand, config, killer_workbook(rows), "doors_multi.xlsx")
+    assert result.ok, result.errors
+    load_batch(batch, result.rows)
+    refresh_all()
+
+    assert queries.active_doors([brand.brand_id]) == 2
+
+    result = queries.dashboard_summary([brand.brand_id], {"financial_year": "23-24"})
+    assert result["total"]["active_doors"] == 2
+    by_month = {row["label"]: row for row in result["breakdown"]}
+    assert by_month["April"]["active_doors"] == 1
+    assert by_month["July"]["active_doors"] == 2
 
 
 @pytest.mark.django_db

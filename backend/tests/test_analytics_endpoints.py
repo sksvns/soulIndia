@@ -96,6 +96,7 @@ def test_dashboard_endpoint_returns_correct_totals(loaded_killer_data, data_inse
     assert response.status_code == 200
     assert response.data["total"]["net_value"] == Decimal("3055.00")
     assert response.data["brand_code"] == "KILLER"
+    assert response.data["total"]["active_doors"] == 1
 
 
 @pytest.mark.django_db

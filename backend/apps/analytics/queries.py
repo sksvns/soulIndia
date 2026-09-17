@@ -78,6 +78,10 @@ def dashboard_summary(brand_ids: list[int], filters: dict = None) -> dict:
         else round(100 * (1 - total["net_value"] / total["mrp_value"]), 2)
     )
     total["gross_earning"] = gross_earning(brand_ids, filters)
+    # A fresh query over the *whole* filtered range, never summed from
+    # the breakdown rows above -- a store active in more than one period
+    # would otherwise get double-counted.
+    total["active_doors"] = active_doors(brand_ids, filters)
     return {"total": total, "breakdown": breakdown, "granularity": granularity}
 
 
@@ -95,7 +99,8 @@ def _dashboard_yearly_breakdown(brand_ids: list[int], filters: dict) -> list[dic
             SUM(mrp_value) AS mrp_value,
             SUM(net_value) AS net_value,
             SUM(discount_value) AS discount_value,
-            SUM(quantity) AS quantity
+            SUM(quantity) AS quantity,
+            COUNT(DISTINCT store_id) AS active_doors
         FROM mv_category_perf
         WHERE brand_id = ANY(%(brand_ids)s) {extra_where}
         GROUP BY financial_year
@@ -126,7 +131,8 @@ def _dashboard_monthly_breakdown(brand_ids: list[int], filters: dict) -> list[di
             SUM(mrp_value) AS mrp_value,
             SUM(net_value) AS net_value,
             SUM(discount_value) AS discount_value,
-            SUM(quantity) AS quantity
+            SUM(quantity) AS quantity,
+            COUNT(DISTINCT store_id) AS active_doors
         FROM mv_category_perf
         WHERE brand_id = ANY(%(brand_ids)s) {extra_where}
         GROUP BY month_no, month_name
@@ -166,7 +172,8 @@ def _dashboard_weekly_breakdown(
             SUM(f.mrp_value) AS mrp_value,
             SUM(f.net_value) AS net_value,
             SUM(f.discount_value) AS discount_value,
-            SUM(f.quantity) AS quantity
+            SUM(f.quantity) AS quantity,
+            COUNT(DISTINCT f.store_id) AS active_doors
         FROM fact_sales f
         JOIN dim_calendar c ON c.date_id = f.date_id
         JOIN dim_product p ON p.product_id = f.product_id
@@ -256,6 +263,27 @@ def gross_earning(brand_ids: list[int], filters: dict = None) -> Decimal:
         cursor.execute(sql, params)
         row = cursor.fetchone()
     return row[0] if row and row[0] is not None else Decimal("0")
+
+
+def active_doors(brand_ids: list[int], filters: dict = None) -> int:
+    """Distinct stores with at least one sale in the current filter
+    selection -- "how many unique retailers/doors are active" (client
+    feedback). Always queried from mv_category_perf directly (it already
+    has financial_year/month_no columns at its own grain via
+    dashboard_category_perf's MV_COLUMNS entry), regardless of which
+    breakdown granularity happens to be displayed -- the weekly view's
+    fact_sales scan is deliberately narrowed to one brand-month, but this
+    total must reflect the full filtered range either way."""
+    where_sql, where_params = build_where("dashboard_category_perf", filters or {})
+    extra_where = f"AND {where_sql}" if where_sql else ""
+    sql = f"""
+        SELECT COUNT(DISTINCT store_id) FROM mv_category_perf
+        WHERE brand_id = ANY(%(brand_ids)s) {extra_where}
+    """
+    params = {"brand_ids": brand_ids, **where_params}
+    with connection.cursor() as cursor:
+        cursor.execute(sql, params)
+        return cursor.fetchone()[0]
 
 
 def dashboard_filter_options(brand_ids: list[int]) -> dict:

@@ -81,6 +81,31 @@ function breakdownChartOption(summary: DashboardSummary) {
   }
 }
 
+// Active Doors is a store count, not a currency amount -- a separate
+// line chart rather than folded into the MRP/Net/Discount bar chart
+// above, which would either need a second Y-axis or get visually
+// crushed next to numbers in the crores (client feedback: wants a
+// trend, discussed and agreed as its own chart).
+function activeDoorsChartOption(summary: DashboardSummary) {
+  return {
+    tooltip: {
+      trigger: 'axis',
+      formatter: (params: { name: string; value: number }[]) =>
+        `${params[0].name}<br/>Active Doors: ${formatNumber(params[0].value)}`,
+    },
+    grid: { left: 60, right: 24, bottom: 32, top: 24 },
+    xAxis: { type: 'category', data: summary.breakdown.map((row) => row.label) },
+    yAxis: { type: 'value', minInterval: 1 },
+    series: [
+      {
+        name: 'Active Doors',
+        type: 'line',
+        data: summary.breakdown.map((row) => row.active_doors),
+      },
+    ],
+  }
+}
+
 export function DashboardPage() {
   const { token } = theme.useToken()
   // Deliberately local, not the shared FilterContext -- brand is optional
@@ -211,6 +236,15 @@ export function DashboardPage() {
                     />
                   </Card>
                 </Col>
+                <Col flex="1">
+                  <Card>
+                    <Statistic
+                      title="Active Doors"
+                      value={summary.total.active_doors}
+                      formatter={(v) => formatNumber(Number(v))}
+                    />
+                  </Card>
+                </Col>
               </Row>
 
               <Card
@@ -227,6 +261,17 @@ export function DashboardPage() {
               >
                 {summary.breakdown.length > 0 ? (
                   <ReactECharts option={breakdownChartOption(summary)} style={{ height: 400 }} />
+                ) : (
+                  <Empty description="No data for this filter selection" />
+                )}
+              </Card>
+
+              <Card
+                title={`Active Doors by ${GRANULARITY_TITLE[summary.granularity]}`}
+                style={{ marginTop: 16 }}
+              >
+                {summary.breakdown.length > 0 ? (
+                  <ReactECharts option={activeDoorsChartOption(summary)} style={{ height: 260 }} />
                 ) : (
                   <Empty description="No data for this filter selection" />
                 )}
