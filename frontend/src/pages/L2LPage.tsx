@@ -34,6 +34,13 @@ const SERIES_COLORS = ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de', '#
 // months gets noisy fast. Every year stays one checkbox away.
 const DEFAULT_YEAR_COUNT = 3
 
+// Built, tested and working, but held back from this release at the
+// client's request -- they'll take it in a later drop. Flip to true to
+// ship it; nothing else needs to change. Deliberately a flag rather
+// than commented-out code, so the trend logic below stays type-checked
+// and can't quietly rot while it's switched off.
+const TREND_LINE_ENABLED = false
+
 /** Least-squares fit drawn as a straight dashed line -- a trend, rather
  * than a second copy of the wiggly series.
  *
@@ -226,8 +233,12 @@ export function L2LPage() {
               onChange={setMetric}
               options={METRIC_OPTIONS}
             />
-            <Typography.Text type="secondary">Trend line</Typography.Text>
-            <Switch checked={showTrend} onChange={setShowTrend} />
+            {TREND_LINE_ENABLED && (
+              <>
+                <Typography.Text type="secondary">Trend line</Typography.Text>
+                <Switch checked={showTrend} onChange={setShowTrend} />
+              </>
+            )}
             {chart && (
               <CacheStatus
                 cacheHit={chart.cache_hit}
