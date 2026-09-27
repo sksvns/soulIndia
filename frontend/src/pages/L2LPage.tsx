@@ -34,15 +34,25 @@ const SERIES_COLORS = ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de', '#
 // months gets noisy fast. Every year stays one checkbox away.
 const DEFAULT_YEAR_COUNT = 3
 
-/** Least-squares fit over a year's twelve months, evaluated at each end
- * so the trend renders as a straight dotted line rather than a second
- * copy of the wiggly series. Months with no data (null) sit out of the
- * fit entirely -- they'd otherwise drag every trend toward zero. */
-function trendLine(values: (number | null)[]): (number | null)[] {
-  const points = values
-    .map((value, index) => ({ x: index, y: value }))
-    .filter((p): p is { x: number; y: number } => p.y !== null)
-  if (points.length < 2) return values.map(() => null)
+/** Least-squares fit drawn as a straight dashed line -- a trend, rather
+ * than a second copy of the wiggly series.
+ *
+ * Only months that actually have data are fitted, and the line is only
+ * drawn across the span between the first and last of them. A partial
+ * year (say data through May, the rest of the year still to come) is
+ * zero-filled so its bars line up, and fitting those zeros used to drag
+ * the trend down through zero into negative quantities -- nonsense, and
+ * a forecast nobody asked for. Clamping is per-metric: quantity and
+ * sales can't sensibly trend negative, but discount % can (a markup is
+ * a real bucket in this data). */
+function trendLine(
+  rows: { value: number | null; hasData: boolean }[],
+  allowNegative: boolean,
+): (number | null)[] {
+  const points = rows
+    .map((row, index) => ({ x: index, y: row.value, hasData: row.hasData }))
+    .filter((p): p is { x: number; y: number; hasData: boolean } => p.hasData && p.y !== null)
+  if (points.length < 2) return rows.map(() => null)
 
   const n = points.length
   const sumX = points.reduce((acc, p) => acc + p.x, 0)
@@ -50,11 +60,18 @@ function trendLine(values: (number | null)[]): (number | null)[] {
   const sumXY = points.reduce((acc, p) => acc + p.x * p.y, 0)
   const sumXX = points.reduce((acc, p) => acc + p.x * p.x, 0)
   const denominator = n * sumXX - sumX * sumX
-  if (denominator === 0) return values.map(() => null)
+  if (denominator === 0) return rows.map(() => null)
 
   const slope = (n * sumXY - sumX * sumY) / denominator
   const intercept = (sumY - slope * sumX) / n
-  return values.map((_, index) => Number((slope * index + intercept).toFixed(2)))
+  const firstX = points[0].x
+  const lastX = points[points.length - 1].x
+
+  return rows.map((_, index) => {
+    if (index < firstX || index > lastX) return null
+    const fitted = slope * index + intercept
+    return Number((allowNegative ? fitted : Math.max(fitted, 0)).toFixed(2))
+  })
 }
 
 function chartOption(chart: L2LResponse, metric: OrderBy, showTrend: boolean) {
@@ -83,7 +100,13 @@ function chartOption(chart: L2LResponse, metric: OrderBy, showTrend: boolean) {
         symbol: 'none',
         lineStyle: { type: 'dashed', width: 2, color: SERIES_COLORS[i % SERIES_COLORS.length] },
         itemStyle: { color: SERIES_COLORS[i % SERIES_COLORS.length] },
-        data: trendLine(s.breakdown.map((row) => row[field] as number | null)),
+        data: trendLine(
+          s.breakdown.map((row) => ({
+            value: row[field] as number | null,
+            hasData: row.has_data,
+          })),
+          metric === 'discount_pct',
+        ),
       }))
     : []
 

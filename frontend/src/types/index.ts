@@ -198,9 +198,17 @@ export interface CategoryChartResponse {
 // it, so a given month's bars line up year against year. Every metric
 // rides on every point so switching the charted metric is a client-side
 // re-plot, not a refetch (same convention as the Category chart).
+// has_data separates "no sales recorded for this month" from "sales
+// netted to zero" -- both come back as 0 so the bars stay aligned, but
+// only the latter is a real data point. A partial year's remaining
+// months are the former, and must not be fitted as zeros.
+export interface L2LChartRow extends CategoryChartRow {
+  has_data: boolean
+}
+
 export interface L2LSeries {
   financial_year: string
-  breakdown: CategoryChartRow[]
+  breakdown: L2LChartRow[]
 }
 
 export interface L2LResponse {
