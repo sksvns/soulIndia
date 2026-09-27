@@ -508,6 +508,87 @@ _ZERO_BREAKDOWN = {
     "discount_pct": None,
 }
 
+# The L2L x-axis: all twelve fiscal months in April..March order, always,
+# regardless of which ones have data. Comparing April 23-24 against April
+# 24-25 only reads correctly if every year lines up on the same fixed
+# axis, so this is deliberately not derived from the data (client request).
+FISCAL_MONTHS = [
+    (4, "April"),
+    (5, "May"),
+    (6, "June"),
+    (7, "July"),
+    (8, "August"),
+    (9, "September"),
+    (10, "October"),
+    (11, "November"),
+    (12, "December"),
+    (1, "January"),
+    (2, "February"),
+    (3, "March"),
+]
+
+
+def l2l_comparison(
+    brand_ids: list[int], financial_years: list[str], filters: dict = None
+) -> dict:
+    """Like-for-like: the same fiscal month compared across several
+    financial years side by side (client request) -- one series per
+    selected year, every series zero-filled across all twelve months so
+    the bars for a given month always line up year against year.
+
+    financial_years drives the series, it isn't a filter narrowing an
+    otherwise-combined result: selecting none means an empty chart, not
+    every year at once. Every metric comes back on every point (rather
+    than the caller naming one), so switching the charted metric is a
+    client-side re-plot of data already fetched, not a round trip --
+    same convention as category_line_chart."""
+    months = [name for _, name in FISCAL_MONTHS]
+    if not financial_years:
+        return {"months": months, "series": []}
+
+    financial_years = sorted(set(financial_years))
+    filters = {**(filters or {}), "financial_year": financial_years}
+    where_sql, where_params = build_where("dashboard_category_perf", filters)
+    extra_where = f"AND {where_sql}" if where_sql else ""
+    sql = f"""
+        SELECT *,
+            CASE WHEN mrp_value = 0 THEN NULL
+                 ELSE ROUND(100 * (1 - net_value / mrp_value), 2) END AS discount_pct
+        FROM (
+            SELECT
+                financial_year, month_no,
+                SUM(mrp_value) AS mrp_value,
+                SUM(net_value) AS net_value,
+                SUM(discount_value) AS discount_value,
+                SUM(quantity) AS quantity
+            FROM mv_category_perf
+            WHERE brand_id = ANY(%(brand_ids)s) {extra_where}
+            GROUP BY financial_year, month_no
+        ) agg
+    """
+    with connection.cursor() as cursor:
+        cursor.execute(sql, {"brand_ids": brand_ids, **where_params})
+        rows = _dictfetchall(cursor)
+
+    by_year_month = {(row["financial_year"], row["month_no"]): row for row in rows}
+    series = [
+        {
+            "financial_year": year,
+            "breakdown": [
+                {
+                    "label": name,
+                    **{
+                        field: by_year_month.get((year, month_no), _ZERO_BREAKDOWN)[field]
+                        for field in _ZERO_BREAKDOWN
+                    },
+                }
+                for month_no, name in FISCAL_MONTHS
+            ],
+        }
+        for year in financial_years
+    ]
+    return {"months": months, "series": series}
+
 
 def category_line_chart(brand_ids: list[int], filters: dict, categories: list[str]) -> dict:
     """Each requested category's own MRP/Net/Discount/Quantity broken down

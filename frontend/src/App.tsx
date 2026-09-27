@@ -5,6 +5,7 @@ import { ProtectedRoute } from './auth/ProtectedRoute'
 import { AppLayout } from './layout/AppLayout'
 import { LoginPage } from './pages/LoginPage'
 import { DashboardPage } from './pages/DashboardPage'
+import { L2LPage } from './pages/L2LPage'
 import { StoresPage } from './pages/StoresPage'
 import { CategoriesPage } from './pages/CategoriesPage'
 import { SubcategoriesPage } from './pages/SubcategoriesPage'
@@ -26,6 +27,7 @@ function App() {
             <Route element={<ProtectedRoute />}>
               <Route element={<AppLayout />}>
                 <Route index element={<DashboardPage />} />
+                <Route path="l2l" element={<L2LPage />} />
                 <Route path="stores" element={<StoresPage />} />
                 <Route path="categories" element={<CategoriesPage />} />
                 <Route path="subcategories" element={<SubcategoriesPage />} />
