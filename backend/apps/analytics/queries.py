@@ -577,6 +577,13 @@ def l2l_comparison(
             "breakdown": [
                 {
                     "label": name,
+                    # Zero-filling makes the bars line up, but it also makes
+                    # "no sales yet" indistinguishable from "sales netted to
+                    # zero" -- and a partial year's not-yet-happened months
+                    # would otherwise drag a trend line down through zero.
+                    # The flag keeps that distinction available to callers;
+                    # the zeros stay, so the chart itself is unaffected.
+                    "has_data": (year, month_no) in by_year_month,
                     **{
                         field: by_year_month.get((year, month_no), _ZERO_BREAKDOWN)[field]
                         for field in _ZERO_BREAKDOWN

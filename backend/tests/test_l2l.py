@@ -216,3 +216,29 @@ def test_unauthenticated_cannot_read_l2l():
     response = APIClient().get("/api/analytics/l2l/", {"financial_years": "23-24"})
 
     assert response.status_code == 401
+
+
+@pytest.mark.django_db
+def test_l2l_flags_which_months_actually_have_data(two_years_of_data):
+    """Zero-filling keeps the bars aligned, but it also makes "no sales
+    recorded" look identical to "sales netted to zero". has_data keeps
+    them apart -- without it a partial year's not-yet-happened months get
+    fitted as real zeros and drag its trend line down into negative
+    quantities, which is what this flag exists to prevent.
+
+    23-24 here has April and July only, so those two are the only months
+    flagged; 24-25 has April alone.
+    """
+    result = queries.l2l_comparison([two_years_of_data.brand_id], ["23-24", "24-25"])
+    flagged = {
+        s["financial_year"]: [r["label"] for r in s["breakdown"] if r["has_data"]]
+        for s in result["series"]
+    }
+
+    assert flagged["23-24"] == ["April", "July"]
+    assert flagged["24-25"] == ["April"]
+
+    # The zero-filled months still carry zeros, so the chart is unchanged.
+    by_month = {r["label"]: r for r in result["series"][1]["breakdown"]}
+    assert by_month["July"]["has_data"] is False
+    assert by_month["July"]["quantity"] == 0
