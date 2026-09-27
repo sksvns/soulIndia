@@ -26,6 +26,7 @@ const childLabel = (text: string) => <span style={{ paddingLeft: 24 }}>{text}</s
 
 const NAV_ITEMS = [
   { key: '/', icon: <DashboardOutlined />, label: 'Dashboard' },
+  { key: '/l2l', label: childLabel('L2L') },
   { key: '/stores', icon: <ShopOutlined />, label: 'Stores' },
   { key: '/categories', icon: <AppstoreOutlined />, label: 'Categories' },
   { key: '/subcategories', label: childLabel('Subcategory') },
@@ -102,6 +103,7 @@ export function AppLayout() {
               </Dropdown>
             </Header>
             {![
+              '/l2l',
               '/upload',
               '/gross-earning-rates',
               '/delete-data',

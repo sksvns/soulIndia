@@ -14,6 +14,7 @@ import type {
   FitChartResponse,
   FitFilterOptions,
   FitRankingResponse,
+  L2LResponse,
   OrderBy,
   PageSize,
   PaginatedAnalyticsResponse,
@@ -45,6 +46,23 @@ export async function fetchDashboardFilterOptions(
     '/analytics/dashboard/filter-options/',
     { params: { brand_code: brandCode } },
   )
+  return data
+}
+
+export async function fetchL2LComparison(
+  brandCode: string | undefined,
+  financialYears: string[],
+  filters: Filters,
+  refresh = false,
+): Promise<L2LResponse> {
+  const { data } = await apiClient.get<L2LResponse>('/analytics/l2l/', {
+    params: {
+      brand_code: brandCode,
+      financial_years: financialYears.join(','),
+      ...filters,
+      refresh: refresh || undefined,
+    },
+  })
   return data
 }
 

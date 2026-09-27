@@ -10,6 +10,7 @@ urlpatterns = [
         views.DashboardFilterOptionsView.as_view(),
         name="analytics-dashboard-filter-options",
     ),
+    path("l2l/", views.L2LComparisonView.as_view(), name="analytics-l2l"),
     path("stores/", views.StorePerfView.as_view(), name="analytics-stores"),
     path(
         "stores/filter-options/",

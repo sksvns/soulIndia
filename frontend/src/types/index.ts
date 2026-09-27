@@ -192,6 +192,25 @@ export interface CategoryChartResponse {
   cached_at: string
 }
 
+// L2L (like-for-like): the same fiscal month compared across several
+// financial years at once. `months` is always all twelve, April..March,
+// regardless of what data exists -- every series is zero-filled to match
+// it, so a given month's bars line up year against year. Every metric
+// rides on every point so switching the charted metric is a client-side
+// re-plot, not a refetch (same convention as the Category chart).
+export interface L2LSeries {
+  financial_year: string
+  breakdown: CategoryChartRow[]
+}
+
+export interface L2LResponse {
+  months: string[]
+  series: L2LSeries[]
+  brand_code: string | null
+  cache_hit: boolean
+  cached_at: string
+}
+
 // Subcategory: identical shape and conventions to Category, one level
 // finer -- exactly the same brand/year/month/store filter set, no extra
 // Category filter (client feedback).

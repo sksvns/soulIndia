@@ -368,6 +368,58 @@ CATEGORIES_PARAM = OpenApiParameter(
     "categories", str, description="comma-separated category names to chart", required=True
 )
 
+FINANCIAL_YEARS_PARAM = OpenApiParameter(
+    "financial_years",
+    str,
+    description="comma-separated financial years to compare, e.g. 23-24,24-25",
+    required=True,
+)
+
+
+class L2LComparisonView(APIView):
+    """Like-for-like: the same fiscal month compared across several
+    financial years at once (client request) -- one series per selected
+    year over a fixed April..March x-axis. brand_code and store are
+    optional (omitted means every active brand / every retailer), same
+    convention as the Dashboard.
+
+    financial_years selects the series rather than filtering, so it's a
+    separate param from the generic singular financial_year filter --
+    which is dropped here, since narrowing to one year would contradict
+    a multi-year comparison."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        parameters=[*OPTIONAL_BRAND_FILTER_PARAMS, FINANCIAL_YEARS_PARAM, REFRESH_PARAM]
+    )
+    def get(self, request):
+        brand_ids, brand_code = _resolve_optional_brand_ids(request)
+        filters = _parse_filters(request)
+        filters.pop("financial_year", None)
+        years_param = request.query_params.get("financial_years", "")
+        financial_years = sorted({y for y in years_param.split(",") if y})
+        cache_filters = {**filters, "financial_years": financial_years}
+
+        def compute():
+            return queries.l2l_comparison(brand_ids, financial_years, filters)
+
+        if brand_code:
+            data, cache_hit, cached_at = cache.get_or_compute(
+                brand_ids[0],
+                "l2l_comparison",
+                cache_filters,
+                compute,
+                force_refresh=_force_refresh(request),
+            )
+        else:
+            data = compute()
+            cache_hit = False
+            cached_at = timezone.now().isoformat()
+        return Response(
+            {**data, "brand_code": brand_code, "cache_hit": cache_hit, "cached_at": cached_at}
+        )
+
 
 class CategoryLineChartView(APIView):
     """Each requested category's own MRP/Net/Discount/Quantity broken
