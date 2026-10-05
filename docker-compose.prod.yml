@@ -3,11 +3,18 @@
 ##   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ## Adds: baked (non-bind-mounted) backend/celery images, tuned gunicorn
 ## workers, restart policies, the static frontend build, and Caddy for
-## reverse proxy + automatic TLS. No host ports on db/redis/minio -- they
+## reverse proxy + automatic TLS. No host ports on redis/minio -- they
 ## stay reachable only from other containers on the compose network.
 services:
   db:
     restart: unless-stopped
+    # Bound to the host's loopback ONLY, never 0.0.0.0: this is what lets
+    # an analyst reach the database through an SSH tunnel without Postgres
+    # ever listening on a public interface. Opening 5432 in the security
+    # group would still reach nothing -- the tunnel is the only way in,
+    # and it already requires an authorised SSH key.
+    ports:
+      - "127.0.0.1:5432:5432"
 
   redis:
     restart: unless-stopped
