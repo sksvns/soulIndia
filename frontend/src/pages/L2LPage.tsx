@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, Card, Empty, Select, Space, Spin, Switch, Typography } from 'antd'
+import { Alert, Card, Empty, Modal, Select, Space, Spin, Switch, Table, Typography } from 'antd'
 import ReactECharts from 'echarts-for-react'
 import { fetchDashboardFilterOptions, fetchL2LComparison } from '../api/analytics'
 import { useFilters } from '../filters/FilterContext'
@@ -26,7 +26,8 @@ const METRIC_FIELD: Record<OrderBy, keyof CategoryChartRow> = {
 // each year's dotted trend line has to take the same colour as that
 // year's bars, and they're separate series, so the mapping can't be
 // implicit. These are ECharts' own defaults, so the chart still matches
-// every other chart in the app.
+// every other chart in the app. The month-detail modal reuses them too,
+// so a row there carries the same swatch as its bar.
 const SERIES_COLORS = ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de', '#3ba272', '#fc8452']
 
 // How many years to tick on first load -- a like-for-like read is
@@ -40,6 +41,73 @@ const DEFAULT_YEAR_COUNT = 3
 // than commented-out code, so the trend logic below stays type-checked
 // and can't quietly rot while it's switched off.
 const TREND_LINE_ENABLED = false
+
+/** Shared by the chart's tooltip and the month-detail modal, so a value
+ * reads identically whichever one you're looking at. */
+function formatValue(value: number | null, metric: OrderBy): string {
+  if (value === null || value === undefined) return '—'
+  if (metric === 'discount_pct') return `${value}%`
+  if (metric === 'quantity') return formatNumber(value)
+  return formatINR(value)
+}
+
+/** Year-on-year growth for one month, the client's formula verbatim:
+ * (current - previous) / previous * 100, rounded to whole numbers.
+ *
+ * "Previous" is the previous *selected* year, so the figure always
+ * relates two bars actually on the chart -- with 24-25 and 26-27 ticked
+ * but not 25-26, 26-27 is compared against 24-25, and the modal says so.
+ * Returns null wherever the number would be meaningless rather than
+ * showing a misleading one; callers render that as an em dash.
+ *
+ * hasData matters as much as the value: a zero-filled month (no sales
+ * recorded) is not a real zero, and treating it as one would report a
+ * flat -100% for every month the previous year hadn't reached yet --
+ * the same trap the trend line fell into before has_data existed. */
+function growthPct(
+  current: { value: number | null; hasData: boolean },
+  previous: { value: number | null; hasData: boolean },
+): number | null {
+  if (!current.hasData || !previous.hasData) return null
+  if (current.value === null || previous.value === null) return null
+  // Zero would divide by zero; negative (returns can push net below zero)
+  // would flip the sign and report a collapse as growth.
+  if (previous.value <= 0) return null
+  return Math.round(((current.value - previous.value) / previous.value) * 100)
+}
+
+interface MonthDetailRow {
+  financialYear: string
+  color: string
+  value: number | null
+  growth: number | null
+  previousYear: string | null
+}
+
+/** One row per selected year for a single month -- the same values the
+ * tooltip shows, plus the growth column. Series order is chronological
+ * (the backend sorts financial_years), so the previous year is simply
+ * the row above. */
+function monthDetailRows(chart: L2LResponse, metric: OrderBy, monthIndex: number): MonthDetailRow[] {
+  const field = METRIC_FIELD[metric]
+  return chart.series.map((series, i) => {
+    const row = series.breakdown[monthIndex]
+    const previousSeries = i > 0 ? chart.series[i - 1] : null
+    const previousRow = previousSeries?.breakdown[monthIndex]
+    return {
+      financialYear: series.financial_year,
+      color: SERIES_COLORS[i % SERIES_COLORS.length],
+      value: row[field] as number | null,
+      growth: previousRow
+        ? growthPct(
+            { value: row[field] as number | null, hasData: row.has_data },
+            { value: previousRow[field] as number | null, hasData: previousRow.has_data },
+          )
+        : null,
+      previousYear: previousSeries?.financial_year ?? null,
+    }
+  })
+}
 
 /** Least-squares fit drawn as a straight dashed line -- a trend, rather
  * than a second copy of the wiggly series.
@@ -83,18 +151,13 @@ function trendLine(
 
 function chartOption(chart: L2LResponse, metric: OrderBy, showTrend: boolean) {
   const field = METRIC_FIELD[metric]
-  const formatValue = (v: number | null) =>
-    v === null || v === undefined
-      ? '—'
-      : metric === 'discount_pct'
-        ? `${v}%`
-        : metric === 'quantity'
-          ? formatNumber(v)
-          : formatINR(v)
+  const valueFormatter = (v: number | null) => formatValue(v, metric)
 
   const bars = chart.series.map((s, i) => ({
     name: s.financial_year,
     type: 'bar',
+    // The bars open the month-detail modal, so they have to look clickable.
+    cursor: 'pointer',
     itemStyle: { color: SERIES_COLORS[i % SERIES_COLORS.length] },
     data: s.breakdown.map((row) => row[field] as number | null),
   }))
@@ -118,11 +181,14 @@ function chartOption(chart: L2LResponse, metric: OrderBy, showTrend: boolean) {
     : []
 
   return {
-    tooltip: { trigger: 'axis', valueFormatter: formatValue },
+    tooltip: { trigger: 'axis', valueFormatter },
     legend: { data: [...bars, ...trends].map((s) => s.name), top: 0, type: 'scroll' },
     grid: { left: 90, right: 24, bottom: 32, top: 56 },
-    xAxis: { type: 'category', data: chart.months },
-    yAxis: { type: 'value', axisLabel: { formatter: formatValue } },
+    // triggerEvent makes the month labels themselves clickable: ECharts
+    // only fires 'click' on real marks, so without this the gaps between
+    // bars are dead space and a month with no bars can't be opened at all.
+    xAxis: { type: 'category', data: chart.months, triggerEvent: true },
+    yAxis: { type: 'value', axisLabel: { formatter: valueFormatter } },
     series: [...bars, ...trends],
   }
 }
@@ -133,6 +199,7 @@ export function L2LPage() {
   const [store, setStore] = useState<string | undefined>(undefined)
   const [metric, setMetric] = useState<OrderBy>('quantity')
   const [showTrend, setShowTrend] = useState(false)
+  const [openMonth, setOpenMonth] = useState<number | null>(null)
 
   const [financialYears, setFinancialYears] = useState<string[]>([])
   const [selectedYears, setSelectedYears] = useState<string[]>([])
@@ -203,9 +270,33 @@ export function L2LPage() {
     loadChart(false)
   }, [loadChart])
 
+  // A month that's open while the selection changes underneath would show
+  // the new data under the old month's heading -- close it instead.
+  useEffect(() => {
+    setOpenMonth(null)
+  }, [brand, store, selectedYears])
+
+  const handleChartClick = (params: {
+    componentType?: string
+    dataIndex?: number
+    value?: unknown
+  }) => {
+    if (!chart) return
+    if (params.componentType === 'series' && typeof params.dataIndex === 'number') {
+      setOpenMonth(params.dataIndex)
+      return
+    }
+    if (params.componentType === 'xAxis') {
+      const index = chart.months.indexOf(String(params.value))
+      if (index >= 0) setOpenMonth(index)
+    }
+  }
+
   if (error) {
     return <Alert type="error" title={error} showIcon />
   }
+
+  const metricLabel = METRIC_OPTIONS.find((o) => o.value === metric)?.label ?? 'Value'
 
   return (
     <>
@@ -254,12 +345,80 @@ export function L2LPage() {
           {selectedYears.length === 0 ? (
             <Empty description="Tick at least one financial year to compare" />
           ) : chart && chart.series.length > 0 ? (
-            <ReactECharts option={chartOption(chart, metric, showTrend)} notMerge style={{ height: 440 }} />
+            <>
+              <ReactECharts
+                option={chartOption(chart, metric, showTrend)}
+                notMerge
+                style={{ height: 440 }}
+                onEvents={{ click: handleChartClick }}
+              />
+              <Typography.Text type="secondary">
+                Click a month for the year-on-year detail.
+              </Typography.Text>
+            </>
           ) : (
             <Empty description="No data for this selection" />
           )}
         </Spin>
       </Card>
+      <Modal
+        open={openMonth !== null && chart !== null}
+        title={chart && openMonth !== null ? chart.months[openMonth] : undefined}
+        onCancel={() => setOpenMonth(null)}
+        footer={null}
+        width={520}
+      >
+        {chart && openMonth !== null && (
+          <Table<MonthDetailRow>
+            size="small"
+            pagination={false}
+            rowKey="financialYear"
+            dataSource={monthDetailRows(chart, metric, openMonth)}
+            columns={[
+              {
+                title: 'Financial year',
+                dataIndex: 'financialYear',
+                render: (_, row) => (
+                  <Space size={8}>
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        width: 10,
+                        height: 10,
+                        borderRadius: 2,
+                        background: row.color,
+                      }}
+                    />
+                    {row.financialYear}
+                  </Space>
+                ),
+              },
+              {
+                title: metricLabel,
+                dataIndex: 'value',
+                align: 'right',
+                render: (v: number | null) => formatValue(v, metric),
+              },
+              {
+                title: 'Growth',
+                dataIndex: 'growth',
+                align: 'right',
+                render: (_, row) =>
+                  row.growth === null ? (
+                    '—'
+                  ) : (
+                    <>
+                      <div>{row.growth > 0 ? `+${row.growth}%` : `${row.growth}%`}</div>
+                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                        vs {row.previousYear}
+                      </Typography.Text>
+                    </>
+                  ),
+              },
+            ]}
+          />
+        )}
+      </Modal>
     </>
   )
 }
