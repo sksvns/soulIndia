@@ -19,7 +19,9 @@ function toPayload(request: GrossEarningRateChangeRequest) {
   }
 }
 
-export async function fetchGrossEarningRates(brandCode: string): Promise<GrossEarningRate[]> {
+// brandCode omitted means every active brand's periods together -- what
+// the Setup page loads on landing, before any brand is picked.
+export async function fetchGrossEarningRates(brandCode?: string): Promise<GrossEarningRate[]> {
   const { data } = await apiClient.get<{ periods: GrossEarningRate[] }>(
     '/masterdata/gross-earning-rates/',
     { params: { brand_code: brandCode } },

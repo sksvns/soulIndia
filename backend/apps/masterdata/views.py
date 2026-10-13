@@ -69,20 +69,27 @@ def _plan_response(plan) -> Response:
 
 
 class GrossEarningRateListView(APIView):
-    """Every gross-earning period for one brand, oldest first -- the
-    table the Gross % settings page renders, and what an admin edits
-    from."""
+    """Gross-earning periods, oldest first -- the table the Setup page
+    renders, and what an admin edits from.
+
+    brand_code is optional: omitted means every active brand's periods
+    together, so the page can show what's already stored the moment it
+    opens rather than making the user pick a brand first to find out
+    whether anything is configured at all (client feedback). Same
+    optional-brand convention the analytics endpoints already use; each
+    row carries its own brand_code, so a combined list stays readable.
+    """
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
         brand_code = request.query_params.get("brand_code", "")
-        if not brand_code:
-            return Response(
-                {"detail": "brand_code is required"}, status=status.HTTP_400_BAD_REQUEST
-            )
-        brand = _resolve_brand(brand_code)
-        periods = BrandGrossEarningRate.objects.filter(brand=brand).order_by("start_date")
+        periods = BrandGrossEarningRate.objects.all()
+        if brand_code:
+            periods = periods.filter(brand=_resolve_brand(brand_code))
+        else:
+            periods = periods.filter(brand__active=True)
+        periods = periods.order_by("brand__brand_code", "start_date")
         return Response({"periods": BrandGrossEarningRateSerializer(periods, many=True).data})
 
 

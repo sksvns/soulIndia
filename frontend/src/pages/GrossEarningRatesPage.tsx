@@ -58,7 +58,13 @@ function planDescription(plan: GrossEarningRatePlan): string[] {
 
 export function GrossEarningRatesPage() {
   const { brands, brandsLoading } = useFilters()
-  const [brandCode, setBrandCode] = useState<string | undefined>(undefined)
+  // Two separate brand selections, deliberately: filterBrand narrows the
+  // table (undefined = every brand, which is what you land on), while
+  // formBrandCode is the brand the add/edit form writes to. Conflating
+  // them is what used to make the page look empty until you picked a
+  // brand -- the table had nothing to show because nothing was chosen.
+  const [filterBrand, setFilterBrand] = useState<string | undefined>(undefined)
+  const [formBrandCode, setFormBrandCode] = useState<string | undefined>(undefined)
   const [periods, setPeriods] = useState<GrossEarningRate[]>([])
   const [periodsLoading, setPeriodsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -70,22 +76,19 @@ export function GrossEarningRatesPage() {
   const [percentage, setPercentage] = useState<number | null>(5)
 
   const loadPeriods = () => {
-    if (!brandCode) {
-      setPeriods([])
-      return
-    }
     setPeriodsLoading(true)
     setError(null)
-    fetchGrossEarningRates(brandCode)
+    fetchGrossEarningRates(filterBrand)
       .then(setPeriods)
-      .catch(() => setError('Could not load gross-earning periods for this brand.'))
+      .catch(() => setError('Could not load the stored gross-earning periods.'))
       .finally(() => setPeriodsLoading(false))
   }
 
-  useEffect(loadPeriods, [brandCode])
+  useEffect(loadPeriods, [filterBrand])
 
   const resetForm = () => {
     setEditingRateId(null)
+    setFormBrandCode(undefined)
     setStartDate(null)
     setEndDate(null)
     setOpenEnded(false)
@@ -94,6 +97,9 @@ export function GrossEarningRatesPage() {
 
   const startEdit = (period: GrossEarningRate) => {
     setEditingRateId(period.rate_id)
+    // The row carries its own brand, so editing from an all-brands table
+    // targets the right one without the user re-picking it.
+    setFormBrandCode(period.brand_code)
     setStartDate(dayjs(period.start_date))
     setEndDate(period.end_date ? dayjs(period.end_date) : null)
     setOpenEnded(period.end_date === null)
@@ -120,9 +126,9 @@ export function GrossEarningRatesPage() {
   }
 
   const handleSubmit = async () => {
-    if (!brandCode || !startDate || (!openEnded && !endDate) || percentage === null) return
+    if (!formBrandCode || !startDate || (!openEnded && !endDate) || percentage === null) return
     const request = {
-      brandCode,
+      brandCode: formBrandCode,
       startDate: startDate.format(DATE_FORMAT),
       endDate: openEnded ? null : (endDate as Dayjs).format(DATE_FORMAT),
       percentage: percentage.toFixed(2),
@@ -167,107 +173,121 @@ export function GrossEarningRatesPage() {
     }
   }
 
-  const canSubmit = brandCode && startDate && (openEnded || endDate) && percentage !== null
+  const canSubmit = formBrandCode && startDate && (openEnded || endDate) && percentage !== null
 
   return (
-    <Card title="Gross Earning % by Brand">
+    <Card title="Setup 1 -- Gross Earning %">
       <Space orientation="vertical" size="large" style={{ width: '100%' }}>
         <Select
           style={{ width: 220 }}
-          placeholder="Brand"
+          placeholder="All brands"
+          allowClear
           loading={brandsLoading}
-          value={brandCode}
-          onChange={(v) => {
-            setBrandCode(v)
-            resetForm()
-          }}
+          value={filterBrand}
+          onChange={setFilterBrand}
           options={brands.map((b) => ({ label: b.brand_name, value: b.brand_code }))}
         />
 
         {error && <Alert type="error" title={error} showIcon />}
 
-        {brandCode && (
-          <>
-            <Table<GrossEarningRate>
-              size="small"
-              rowKey="rate_id"
-              loading={periodsLoading}
-              dataSource={periods}
-              pagination={false}
-              locale={{ emptyText: 'No periods yet -- every date uses the 5% default.' }}
-              columns={[
-                { title: 'Start date', dataIndex: 'start_date' },
-                {
-                  title: 'End date',
-                  dataIndex: 'end_date',
-                  render: (v: string | null) => v ?? 'Open-ended',
-                },
-                {
-                  title: 'Percentage',
-                  dataIndex: 'percentage',
-                  render: (v: string) => `${v}%`,
-                },
-                {
-                  title: '',
-                  key: 'actions',
-                  render: (_, period) => (
-                    <Space>
-                      <Button size="small" onClick={() => startEdit(period)}>
-                        Edit
-                      </Button>
-                      <Button size="small" danger onClick={() => handleDelete(period)}>
-                        Delete
-                      </Button>
-                    </Space>
-                  ),
-                },
-              ]}
-            />
+        <Table<GrossEarningRate>
+          size="small"
+          rowKey="rate_id"
+          loading={periodsLoading}
+          dataSource={periods}
+          pagination={false}
+          locale={{ emptyText: 'No periods yet -- every date uses the 5% default.' }}
+          columns={[
+            { title: 'Brand', dataIndex: 'brand_code' },
+            { title: 'Start date', dataIndex: 'start_date' },
+            {
+              title: 'End date',
+              dataIndex: 'end_date',
+              render: (v: string | null) => v ?? 'Open-ended',
+            },
+            {
+              title: 'Percentage',
+              dataIndex: 'percentage',
+              render: (v: string) => `${v}%`,
+            },
+            {
+              title: '',
+              key: 'actions',
+              render: (_, period) => (
+                <Space>
+                  <Button size="small" onClick={() => startEdit(period)}>
+                    Edit
+                  </Button>
+                  <Button size="small" danger onClick={() => handleDelete(period)}>
+                    Delete
+                  </Button>
+                </Space>
+              ),
+            },
+          ]}
+        />
 
-            <Card size="small" title={editingRateId ? 'Edit period' : 'Add a new period'}>
-              <Form layout="inline">
-                <Form.Item label="Start date">
-                  <DatePicker value={startDate} onChange={setStartDate} format={DATE_FORMAT} />
-                </Form.Item>
-                <Form.Item label="End date">
-                  <DatePicker
-                    value={endDate}
-                    onChange={setEndDate}
-                    format={DATE_FORMAT}
-                    disabled={openEnded}
-                  />
-                </Form.Item>
-                <Form.Item label="Open-ended">
-                  <Switch
-                    checked={openEnded}
-                    onChange={(checked) => {
-                      setOpenEnded(checked)
-                      if (checked) setEndDate(null)
-                    }}
-                  />
-                </Form.Item>
-                <Form.Item label="Percentage">
-                  <InputNumber
-                    value={percentage}
-                    onChange={setPercentage}
-                    min={0}
-                    max={100}
-                    step={0.5}
-                    suffix="%"
-                  />
-                </Form.Item>
-                <Form.Item>
-                  <Space>
-                    <Button type="primary" loading={saving} disabled={!canSubmit} onClick={handleSubmit}>
-                      {editingRateId ? 'Save changes' : 'Add period'}
-                    </Button>
-                    {editingRateId && <Button onClick={resetForm}>Cancel</Button>}
-                  </Space>
-                </Form.Item>
-              </Form>
-            </Card>
-          </>
-        )}
+        <Card size="small" title={editingRateId ? 'Edit period' : 'Add a new period'}>
+          <Form layout="inline">
+            <Form.Item label="Brand">
+              <Select
+                style={{ width: 160 }}
+                placeholder="Brand"
+                loading={brandsLoading}
+                value={formBrandCode}
+                onChange={setFormBrandCode}
+                // Editing targets the row's own brand; moving a period to a
+                // different brand is a delete-and-recreate, not an edit, so
+                // the picker is locked while editing.
+                disabled={editingRateId !== null}
+                options={brands.map((b) => ({ label: b.brand_name, value: b.brand_code }))}
+              />
+            </Form.Item>
+            <Form.Item label="Start date">
+              <DatePicker value={startDate} onChange={setStartDate} format={DATE_FORMAT} />
+            </Form.Item>
+            <Form.Item label="End date">
+              <DatePicker
+                value={endDate}
+                onChange={setEndDate}
+                format={DATE_FORMAT}
+                disabled={openEnded}
+              />
+            </Form.Item>
+            <Form.Item label="Open-ended">
+              <Switch
+                checked={openEnded}
+                onChange={(checked) => {
+                  setOpenEnded(checked)
+                  if (checked) setEndDate(null)
+                }}
+              />
+            </Form.Item>
+            <Form.Item label="Percentage">
+              <InputNumber
+                value={percentage}
+                onChange={setPercentage}
+                min={0}
+                max={100}
+                step={0.5}
+                suffix="%"
+              />
+            </Form.Item>
+            <Form.Item>
+              <Space>
+                <Button
+                  type="primary"
+                  loading={saving}
+                  disabled={!canSubmit}
+                  onClick={handleSubmit}
+                >
+                  {editingRateId ? 'Save changes' : 'Add period'}
+                </Button>
+                {editingRateId && <Button onClick={resetForm}>Cancel</Button>}
+              </Space>
+            </Form.Item>
+          </Form>
+        </Card>
       </Space>
     </Card>
   )

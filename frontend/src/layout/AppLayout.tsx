@@ -7,7 +7,7 @@ import {
   AppstoreOutlined,
   LineChartOutlined,
   UploadOutlined,
-  PercentageOutlined,
+  SettingOutlined,
   DeleteOutlined,
   UserOutlined,
   LogoutOutlined,
@@ -35,7 +35,10 @@ const NAV_ITEMS = [
   { key: '/fits', label: childLabel('Fit') },
   { key: '/trends', icon: <LineChartOutlined />, label: 'Trends' },
   { key: '/upload', icon: <UploadOutlined />, label: 'Upload' },
-  { key: '/gross-earning-rates', icon: <PercentageOutlined />, label: 'Gross %' },
+  // Route path deliberately left as /gross-earning-rates: renaming it buys
+  // nothing and breaks anyone's bookmark. Only the label the client reads
+  // changed (client feedback: "Rename %Gross% ---> SETUP").
+  { key: '/gross-earning-rates', icon: <SettingOutlined />, label: 'Setup' },
   { key: '/delete-data', icon: <DeleteOutlined />, label: 'Delete Data' },
 ]
 

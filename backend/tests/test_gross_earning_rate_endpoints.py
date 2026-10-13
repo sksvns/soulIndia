@@ -186,12 +186,43 @@ def test_list_endpoint_returns_periods_oldest_first(killer_brand, data_inserter_
 
 
 @pytest.mark.django_db
-def test_list_endpoint_requires_brand_code(data_inserter_user):
+def test_list_endpoint_without_a_brand_code_returns_every_brands_periods(
+    killer_brand, data_inserter_user
+):
+    """The Setup page shows what's stored the moment it opens, before any
+    brand is picked (client feedback) -- so an omitted brand_code is
+    every active brand, not a 400."""
+    pepe = DimBrand.objects.get(brand_code="PEPE")
+    BrandGrossEarningRate.objects.create(
+        brand=killer_brand, start_date="2026-01-01", end_date=None, percentage="5.00"
+    )
+    BrandGrossEarningRate.objects.create(
+        brand=pepe, start_date="2026-01-01", end_date=None, percentage="8.00"
+    )
     client = _authed_client(data_inserter_user)
 
     response = client.get("/api/masterdata/gross-earning-rates/")
 
-    assert response.status_code == 400
+    assert response.status_code == 200
+    assert {p["brand_code"] for p in response.data["periods"]} == {"KILLER", "PEPE"}
+
+
+@pytest.mark.django_db
+def test_list_endpoint_with_a_brand_code_still_returns_only_that_brand(
+    killer_brand, data_inserter_user
+):
+    pepe = DimBrand.objects.get(brand_code="PEPE")
+    BrandGrossEarningRate.objects.create(
+        brand=killer_brand, start_date="2026-01-01", end_date=None, percentage="5.00"
+    )
+    BrandGrossEarningRate.objects.create(
+        brand=pepe, start_date="2026-01-01", end_date=None, percentage="8.00"
+    )
+    client = _authed_client(data_inserter_user)
+
+    response = client.get("/api/masterdata/gross-earning-rates/?brand_code=KILLER")
+
+    assert [p["brand_code"] for p in response.data["periods"]] == ["KILLER"]
 
 
 @pytest.mark.django_db
