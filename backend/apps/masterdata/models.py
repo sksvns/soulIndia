@@ -5,6 +5,17 @@ from django.db import models
 DEFAULT_GROSS_EARNING_PCT = Decimal("5.00")
 
 
+class SalePeriod(models.TextChoices):
+    """The three selling phases the client names. Module level rather
+    than nested in BrandSalePeriod so the values are reachable from that
+    model's Meta.constraints (a nested class body can't see its
+    enclosing class's namespace) and importable elsewhere."""
+
+    ATV = "ATV", "ATV"
+    EOSS = "EOSS", "EOSS"
+    FRESH = "FRESH", "Fresh"
+
+
 class DimBrand(models.Model):
     brand_id = models.BigAutoField(primary_key=True)
     brand_code = models.CharField(max_length=32, unique=True)
@@ -87,6 +98,85 @@ class BrandGrossEarningRate(models.Model):
     def __str__(self):
         end = self.end_date.isoformat() if self.end_date else "open"
         return f"{self.brand.brand_code} {self.start_date.isoformat()}..{end} @ {self.percentage}%"
+
+
+class BrandSalePeriod(models.Model):
+    """A brand's configured selling window: which sale period (ATV/EOSS/
+    FRESH) ran for which season, between which dates. This is what the
+    Dashboard's Season > Sale Period filter narrows every number down to.
+
+    `season_label` is a NEW field the admin types on the Setup screen,
+    deliberately *not* DimSeason/season_code. That one is brand-supplied
+    vocabulary trusted as-is off the sales file ("SS23", but also
+    "FASHION BASICS" and "CORE"), it's globally unique with no brand FK
+    so one code can't hold different dates per brand, and Kraus supplies
+    none at all. Two different concepts, two different fields, two
+    different filter keys -- see apps.analytics.filters.
+    SALE_PERIOD_FILTER_KEYS.
+
+    Unlike BrandGrossEarningRate these are allowed to overlap, and there
+    is deliberately no truncate/split/delete machinery. A gross-earning
+    rate has to resolve one date to exactly one percentage, so overlap
+    there is ambiguity to be resolved. Here the user names (brand,
+    season, sale period) explicitly and the config is read as a
+    set-membership test, so two EOSS waves inside one season are a
+    legitimate union, and an ATV window overlapping an EOSS window is
+    simply two answers to two different questions.
+    """
+
+    sale_period_id = models.BigAutoField(primary_key=True)
+    brand = models.ForeignKey(DimBrand, on_delete=models.PROTECT, related_name="sale_periods")
+    season_label = models.CharField(
+        max_length=4, help_text="Exactly four characters, e.g. SS26. Stored upper-cased."
+    )
+    sale_period = models.CharField(max_length=8, choices=SalePeriod.choices)
+    start_date = models.DateField()
+    end_date = models.DateField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "brand_sale_period"
+        ordering = ["brand", "start_date", "season_label", "sale_period"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(end_date__gte=models.F("start_date")),
+                name="sale_period_end_after_start",
+            ),
+            # The client's rule ("will always be 4 chars long"), enforced
+            # on length only -- the label is free-form text, so no
+            # character-class restriction beyond that. The serializer
+            # strips and upper-cases before this ever sees the value.
+            models.CheckConstraint(
+                condition=models.Q(season_label__regex=r"^.{4}$"),
+                name="sale_period_season_label_is_four_characters",
+            ),
+            # `choices` is validation-layer only -- Django creates no DB
+            # constraint for it, and this table is also written from the
+            # admin and from data migrations.
+            models.CheckConstraint(
+                condition=models.Q(sale_period__in=[c.value for c in SalePeriod]),
+                name="sale_period_is_a_known_value",
+            ),
+            # Deliberately NOT unique on (brand, season_label,
+            # sale_period) -- see the class docstring. This narrower one
+            # is only a double-submit guard.
+            models.UniqueConstraint(
+                fields=["brand", "season_label", "sale_period", "start_date"],
+                name="uniq_brand_season_sale_period_start",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["brand", "season_label", "sale_period"],
+                name="brand_sale_period_lookup",
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"{self.brand.brand_code} {self.season_label}/{self.sale_period} "
+            f"{self.start_date.isoformat()}..{self.end_date.isoformat()}"
+        )
 
 
 class DimStore(models.Model):

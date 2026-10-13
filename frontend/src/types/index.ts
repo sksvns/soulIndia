@@ -467,3 +467,20 @@ export interface GrossEarningRatePlan {
   creates: { start_date: string; end_date: string | null; percentage: string }[]
   deletes: { rate_id: number; start_date: string; end_date: string | null; percentage: string }[]
 }
+
+// A brand's configured selling window: which sale period ran for which
+// season, between which dates. season_label is typed by the admin on the
+// Setup screen and is deliberately NOT the brand-supplied `season` that
+// arrives on each sale row -- see masterdata.models.BrandSalePeriod.
+// Windows are allowed to overlap, so saving one never affects another
+// and there is no preview/confirm step like gross-earning rates have.
+export type SalePeriodName = 'ATV' | 'EOSS' | 'FRESH'
+
+export interface SalePeriod {
+  sale_period_id: number
+  brand_code: string
+  season_label: string
+  sale_period: SalePeriodName
+  start_date: string
+  end_date: string
+}

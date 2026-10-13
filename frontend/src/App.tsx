@@ -14,7 +14,7 @@ import { SizesPage } from './pages/SizesPage'
 import { FitsPage } from './pages/FitsPage'
 import { TrendsPage } from './pages/TrendsPage'
 import { UploadPage } from './pages/UploadPage'
-import { GrossEarningRatesPage } from './pages/GrossEarningRatesPage'
+import { SetupPage } from './pages/SetupPage'
 import { DeleteDataPage } from './pages/DeleteDataPage'
 
 function App() {
@@ -36,7 +36,7 @@ function App() {
                 <Route path="fits" element={<FitsPage />} />
                 <Route path="trends" element={<TrendsPage />} />
                 <Route path="upload" element={<UploadPage />} />
-                <Route path="gross-earning-rates" element={<GrossEarningRatesPage />} />
+                <Route path="gross-earning-rates" element={<SetupPage />} />
                 <Route path="delete-data" element={<DeleteDataPage />} />
               </Route>
             </Route>
