@@ -25,4 +25,10 @@ urlpatterns = [
         views.GrossEarningRateDetailView.as_view(),
         name="gross-earning-rate-detail",
     ),
+    path("sale-periods/", views.SalePeriodListView.as_view(), name="sale-period-list"),
+    path(
+        "sale-periods/<int:sale_period_id>/",
+        views.SalePeriodDetailView.as_view(),
+        name="sale-period-detail",
+    ),
 ]

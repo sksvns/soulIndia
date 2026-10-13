@@ -10,9 +10,10 @@ from rest_framework.views import APIView
 from apps.analytics import cache as analytics_cache
 
 from .gross_earning_rates import apply_period_change, plan_period_change
-from .models import BrandGrossEarningRate, BrandUploadConfig, DimBrand
+from .models import BrandGrossEarningRate, BrandSalePeriod, BrandUploadConfig, DimBrand
 from .serializers import (
     BrandGrossEarningRateSerializer,
+    BrandSalePeriodSerializer,
     BrandUploadConfigSerializer,
     DimBrandSerializer,
     GrossEarningRateChangeRequestSerializer,
@@ -141,6 +142,65 @@ class GrossEarningRateDetailView(APIView):
 
     def delete(self, request, rate_id):
         period = get_object_or_404(BrandGrossEarningRate, rate_id=rate_id)
+        brand_id = period.brand_id
+        period.delete()
+        analytics_cache.bust(brand_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class SalePeriodListView(APIView):
+    """Configured selling windows -- the Setup screen's second table.
+
+    Same optional-brand convention as the gross-earning list: omitted
+    brand_code means every active brand, so the page shows what's stored
+    the moment it opens.
+
+    No preview/plan endpoint pair here, unlike gross-earning rates:
+    windows are allowed to overlap, so saving one has no side effects on
+    any other and there is nothing to confirm (see
+    masterdata.models.BrandSalePeriod).
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        brand_code = request.query_params.get("brand_code", "")
+        periods = BrandSalePeriod.objects.select_related("brand")
+        if brand_code:
+            periods = periods.filter(brand=_resolve_brand(brand_code))
+        else:
+            periods = periods.filter(brand__active=True)
+        periods = periods.order_by("brand__brand_code", "start_date", "season_label")
+        return Response({"periods": BrandSalePeriodSerializer(periods, many=True).data})
+
+    def post(self, request):
+        serializer = BrandSalePeriodSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        period = serializer.save()
+        analytics_cache.bust(period.brand_id)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+class SalePeriodDetailView(APIView):
+    """Editing or deleting one window. Both bust the brand's analytics
+    cache -- the Dashboard reads these windows live at query time, so a
+    date change has to be visible immediately rather than up to the 900s
+    TTL later. refresh_all() is deliberately NOT called: no materialized
+    view contains anything derived from these windows, same as for
+    gross-earning rates."""
+
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, sale_period_id):
+        period = get_object_or_404(BrandSalePeriod, sale_period_id=sale_period_id)
+        serializer = BrandSalePeriodSerializer(period, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        analytics_cache.bust(period.brand_id)
+        return Response(serializer.data)
+
+    def delete(self, request, sale_period_id):
+        period = get_object_or_404(BrandSalePeriod, sale_period_id=sale_period_id)
         brand_id = period.brand_id
         period.delete()
         analytics_cache.bust(brand_id)
