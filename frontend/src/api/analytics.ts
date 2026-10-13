@@ -40,11 +40,12 @@ export async function fetchFilterOptions(): Promise<FilterAttribute[]> {
 // every active brand combined (client feedback: that's the dashboard's
 // default view, not a precondition).
 export async function fetchDashboardFilterOptions(
-  brandCode: string | undefined,
+  brandCode?: string,
+  saleSeason?: string,
 ): Promise<DashboardFilterOptions> {
   const { data } = await apiClient.get<DashboardFilterOptions>(
     '/analytics/dashboard/filter-options/',
-    { params: { brand_code: brandCode } },
+    { params: { brand_code: brandCode, sale_season: saleSeason } },
   )
   return data
 }

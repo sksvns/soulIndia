@@ -7,6 +7,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.masterdata.models import AttributeRegistry, DimBrand
+from apps.masterdata.sale_periods import configured_sale_periods, configured_seasons
 
 from . import cache, queries
 from .queries import METRIC_COLUMNS, TREND_DIMENSIONS
@@ -134,6 +135,38 @@ def _parse_pagination(request) -> tuple[int | None, int, int, Response | None]:
     return limit, offset, page, None
 
 
+# Dashboard-only, and deliberately NOT in FILTER_PARAM_NAMES above.
+# _parse_filters is shared by all fifteen analytics views; putting these
+# there would hand them to Stores/Categories/etc., which have no
+# date-range query path and whose build_where call would then raise. A
+# stray param on another page is ignored instead, the same way a stray
+# singular financial_year is ignored on /l2l/.
+SALE_PERIOD_PARAM_NAMES = ["sale_season", "sale_period"]
+
+
+def _parse_sale_period(request) -> tuple[dict, Response | None]:
+    """The Dashboard's Season > Sale Period selection.
+
+    A sale_period with no sale_season is rejected: "EOSS" names a
+    different window every season, so a period with nothing to anchor it
+    is a UI bug rather than a user intent, and silently ignoring it would
+    show unfiltered totals under an EOSS label. A sale_season on its own
+    IS allowed and means the whole season -- the union of every period
+    configured for it, which is the cascade's natural intermediate state.
+    """
+    selection = {}
+    for name in SALE_PERIOD_PARAM_NAMES:
+        raw = request.query_params.get(name)
+        if raw:
+            selection[name] = raw.strip().upper()
+    if selection.get("sale_period") and not selection.get("sale_season"):
+        return {}, Response(
+            {"detail": "sale_season is required when sale_period is given"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    return selection, None
+
+
 def _parse_filters(request) -> dict:
     filters = {}
     for name in FILTER_PARAM_NAMES:
@@ -192,6 +225,14 @@ class DashboardSummaryView(APIView):
     def get(self, request):
         brand_ids, brand_code = _resolve_optional_brand_ids(request)
         filters = _parse_filters(request)
+        sale_period, error = _parse_sale_period(request)
+        if error:
+            return error
+        # Merged into the same dict rather than passed alongside, so the
+        # selection reaches cache._cache_key -- two different sale periods
+        # must not share one cache entry. queries.dashboard_summary pops
+        # them back out before anything touches build_where.
+        filters = {**filters, **sale_period}
         if brand_code:
             # One specific brand -- the regular cache-aside path.
             data, cache_hit, cached_at = cache.get_or_compute(
@@ -221,14 +262,31 @@ class DashboardFilterOptionsView(APIView):
     combined when brand_code is omitted), for populating the Dashboard's
     own filter dropdowns (a simplified 6-field set -- brand/year/month/
     category/sub_category/store -- per client feedback, separate from the
-    full filter bar the other analytics pages still use)."""
+    full filter bar the other analytics pages still use).
+
+    sale_seasons/sale_periods are the exception to "only values with data
+    behind them": they come from the brand_sale_period config table, not
+    from the sales data, and that is deliberate. An admin who configures
+    a window for a season still to come should see it offered and get
+    zeros, rather than find the option missing and conclude the setting
+    did not save. Passing sale_season narrows sale_periods to that
+    season (the Dashboard's Season > Sale Period cascade)."""
 
     permission_classes = [IsAuthenticated]
 
     @extend_schema(parameters=[OPTIONAL_BRAND_CODE_PARAM])
     def get(self, request):
         brand_ids, _ = _resolve_optional_brand_ids(request)
-        return Response(queries.dashboard_filter_options(brand_ids))
+        season = request.query_params.get("sale_season") or None
+        return Response(
+            {
+                **queries.dashboard_filter_options(brand_ids),
+                "sale_seasons": configured_seasons(brand_ids),
+                "sale_periods": configured_sale_periods(
+                    brand_ids, season.strip().upper() if season else None
+                ),
+            }
+        )
 
 
 class StorePerfView(APIView):

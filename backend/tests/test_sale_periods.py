@@ -149,7 +149,7 @@ def test_ranges_are_empty_for_a_selection_nothing_is_configured_for(brands):
 
 @pytest.mark.django_db
 def test_seasons_are_listed_chronologically_not_alphabetically(brands):
-    """"AW25" sorts before "SS26" lexically but runs after it."""
+    """ "AW25" sorts before "SS26" lexically but runs after it."""
     _window(brands["killer"], season="SS25", start="2025-01-01", end="2025-06-30")
     _window(brands["killer"], season="AW25", start="2025-10-01", end="2025-12-31")
 

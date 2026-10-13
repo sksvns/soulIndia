@@ -121,6 +121,83 @@ MV_COLUMNS = {
 }
 
 
+# Filter keys the generic engine deliberately cannot serve: they map to
+# no column on any view, because they select a *date range* out of
+# masterdata.BrandSalePeriod rather than matching a value.
+#
+# build_where raises on them instead of dropping them. The asymmetry with
+# every other unsupported key is the whole point: dropping `category` on
+# mv_store_perf means "this view can't answer that, and the caller
+# already knew" -- a no-op. Dropping `sale_period` would mean "the number
+# you are about to render is the unfiltered total under a sale-period
+# label", which is a wrong answer presented as a right one.
+SALE_PERIOD_FILTER_KEYS = ("sale_season", "sale_period")
+
+
+def pop_sale_period(filters: dict) -> tuple[dict, dict]:
+    """Splits a filters dict into (column filters, sale-period selection).
+
+    Never mutates the caller's dict: the original is what
+    cache._cache_key hashed, and it has to keep both keys or every
+    sale-period selection would collide on one cache entry and serve
+    another selection's numbers.
+    """
+    source = filters or {}
+    remaining = {k: v for k, v in source.items() if k not in SALE_PERIOD_FILTER_KEYS}
+    selection = {k: source[k] for k in SALE_PERIOD_FILTER_KEYS if source.get(k)}
+    return remaining, selection
+
+
+def build_sale_period_where(ranges: list | None, alias: str = "f") -> tuple[str, dict]:
+    """ranges: [(brand_id, start_date, end_date), ...] from
+    masterdata.sale_periods.sale_period_ranges, or None when no
+    sale-period filter is active.
+
+    A semi-join (EXISTS), never a JOIN: a sale inside two overlapping
+    configured windows must be counted exactly once, and EXISTS
+    guarantees that structurally rather than by convention -- no DISTINCT
+    can undo a double-count inside a SUM.
+
+    None  -> "" (no filter active).
+    []    -> "FALSE" (filter active, nothing configured): a selection the
+             settings screen has no row for shows zeros, never the
+             unfiltered total. That one distinction is the whole safety
+             contract.
+    """
+    if ranges is None:
+        return "", {}
+    if not ranges:
+        return "FALSE", {}
+    starts = [r[1] for r in ranges]
+    ends = [r[2] for r in ranges]
+    sql = f"""EXISTS (
+            SELECT 1
+            FROM unnest(
+                %(sp_brand_ids)s::bigint[],
+                %(sp_starts)s::date[],
+                %(sp_ends)s::date[]
+            ) AS sp(brand_id, start_date, end_date)
+            WHERE sp.brand_id = {alias}.brand_id
+              AND {alias}.sale_date >= sp.start_date
+              AND {alias}.sale_date <= sp.end_date
+        )
+        AND {alias}.sale_date BETWEEN %(sp_min_start)s AND %(sp_max_end)s"""
+    # That last line is redundant by construction -- it's the min/max of
+    # the same windows -- and exists only so the planner sees a plain
+    # range predicate on the partition key. fact_sales is LIST-partitioned
+    # by brand_id then RANGE-partitioned by sale_date, with primary key
+    # (brand_id, sale_date, sale_id), so it prunes to one or two leaf
+    # partitions per brand and becomes an index range scan inside them.
+    # It cannot change the result set.
+    return sql, {
+        "sp_brand_ids": [r[0] for r in ranges],
+        "sp_starts": starts,
+        "sp_ends": ends,
+        "sp_min_start": min(starts),
+        "sp_max_end": max(ends),
+    }
+
+
 def build_where(mv_name: str, filters: dict) -> tuple[str, dict]:
     """filters: canonical_name -> scalar value, or a list for an IN-style
     match (e.g. store multi-select). Returns (sql_fragment, params); the
@@ -131,6 +208,13 @@ def build_where(mv_name: str, filters: dict) -> tuple[str, dict]:
     for canonical_name, value in (filters or {}).items():
         if value in (None, "", []):
             continue
+        if canonical_name in SALE_PERIOD_FILTER_KEYS:
+            raise ValueError(
+                f"{canonical_name!r} is not a column filter -- it selects a date range from "
+                f"brand_sale_period and must be removed with filters.pop_sale_period() before "
+                f"build_where(). Dropping it silently would return the unfiltered total under "
+                f"a sale-period label."
+            )
         column = columns.get(canonical_name)
         if not column:
             continue
