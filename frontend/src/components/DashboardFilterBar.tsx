@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Select, Space, Button } from 'antd'
+import { Button, Empty, Select, Space, Typography } from 'antd'
 import { ClearOutlined } from '@ant-design/icons'
 import { fetchDashboardFilterOptions } from '../api/analytics'
 import type { Brand, DashboardFilterOptions, Filters } from '../types'
@@ -149,6 +149,21 @@ export function DashboardFilterBar({
           // next request would 400 on.
           if (!v) onFilterChange('sale_period', undefined)
         }}
+        // These two dropdowns are fed by the Setup screen, not by sales
+        // data, so an empty one means "nothing configured yet" rather
+        // than "this brand has no sales". antd's default "No data" says
+        // the opposite of what's true and sends people looking for a
+        // problem in their data.
+        notFoundContent={
+          <Empty
+            image={null}
+            description={
+              <Typography.Text type="secondary">
+                No sale periods set up for this brand yet. Add them under Setup.
+              </Typography.Text>
+            }
+          />
+        }
         options={options.sale_seasons.map((s) => ({ label: s, value: s }))}
       />
       <Select
