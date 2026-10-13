@@ -24,6 +24,8 @@ const EMPTY_OPTIONS: DashboardFilterOptions = {
   categories: [],
   sub_categories: [],
   stores: [],
+  sale_seasons: [],
+  sale_periods: [],
 }
 
 interface DashboardFilterBarProps {
@@ -56,10 +58,13 @@ export function DashboardFilterBar({
   const [options, setOptions] = useState<DashboardFilterOptions>(EMPTY_OPTIONS)
   const [optionsLoading, setOptionsLoading] = useState(false)
 
+  // Also keyed on the selected season, because Sale Period cascades from
+  // it: the options call narrows sale_periods to the periods actually
+  // configured for that season.
   useEffect(() => {
     let cancelled = false
     setOptionsLoading(true)
-    fetchDashboardFilterOptions(brand)
+    fetchDashboardFilterOptions(brand, filters.sale_season)
       .then((data) => {
         if (!cancelled) setOptions(data)
       })
@@ -69,7 +74,7 @@ export function DashboardFilterBar({
     return () => {
       cancelled = true
     }
-  }, [brand])
+  }, [brand, filters.sale_season])
 
   const activeCount = (brand ? 1 : 0) + Object.keys(filters).length
 
@@ -129,6 +134,34 @@ export function DashboardFilterBar({
         value={filters.store}
         onChange={(v) => onFilterChange('store', v)}
         options={options.stores.map((name) => ({ label: name, value: name }))}
+      />
+      <Select
+        style={{ width: 130 }}
+        placeholder="Season"
+        allowClear
+        loading={optionsLoading}
+        value={filters.sale_season}
+        onChange={(v) => {
+          onFilterChange('sale_season', v)
+          // Sale Period means nothing without its season, and the backend
+          // rejects that combination outright -- so clearing the season
+          // clears the period with it rather than leaving a selection the
+          // next request would 400 on.
+          if (!v) onFilterChange('sale_period', undefined)
+        }}
+        options={options.sale_seasons.map((s) => ({ label: s, value: s }))}
+      />
+      <Select
+        style={{ width: 140 }}
+        placeholder="Sale period"
+        allowClear
+        loading={optionsLoading}
+        // Disabled rather than hidden, so it's visible that picking a
+        // season is what unlocks it.
+        disabled={!filters.sale_season}
+        value={filters.sale_period}
+        onChange={(v) => onFilterChange('sale_period', v)}
+        options={options.sale_periods.map((p) => ({ label: p, value: p }))}
       />
       {activeCount > 0 && (
         <Button icon={<ClearOutlined />} onClick={onClear}>

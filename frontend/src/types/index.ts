@@ -60,11 +60,19 @@ export interface DashboardSummary {
 // stores is store *names*, not codes -- deduped across brands so the same
 // physical store (a different store_code per brand) appears once, not
 // once per brand (client feedback).
+// sale_seasons/sale_periods are the exception to the rule above: they
+// come from the brand_sale_period config table, not from the sales data,
+// so a window configured for a season still to come is offered and shows
+// zeros rather than going missing. sale_periods narrows to one season
+// when the request carries sale_season (the Season > Sale Period
+// cascade).
 export interface DashboardFilterOptions {
   financial_years: string[]
   categories: string[]
   sub_categories: string[]
   stores: string[]
+  sale_seasons: string[]
+  sale_periods: string[]
 }
 
 // Shape shared by every analytics list endpoint (stores/categories/
@@ -117,6 +125,13 @@ export interface Filters {
   sub_category?: string
   gender?: string
   discount_range?: string
+  // Dashboard only. These two are not column attributes -- together they
+  // select a configured date window out of brand_sale_period, which the
+  // backend resolves before any query runs. Deliberately named apart
+  // from `season` above, which is the brand-supplied value on each sale
+  // row and means something different.
+  sale_season?: string
+  sale_period?: string
 }
 
 export type OrderBy = 'net' | 'mrp' | 'quantity' | 'discount_pct'

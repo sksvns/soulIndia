@@ -14,8 +14,9 @@ from decimal import Decimal
 from django.db import connection
 
 from apps.masterdata.models import DEFAULT_GROSS_EARNING_PCT
+from apps.masterdata.sale_periods import sale_period_ranges
 
-from .filters import build_where
+from .filters import build_sale_period_where, build_where, pop_sale_period
 
 # Allowlists, never string-interpolated from raw user input -- prevents SQL
 # injection via a dynamic ORDER BY/column, which parameterized queries
@@ -49,19 +50,27 @@ def dashboard_summary(brand_ids: list[int], filters: dict = None) -> dict:
     default view) passes every active brand's id, so every branch below
     is one query path either way (brand_id = ANY(...)), not a
     conditional branch."""
-    filters = filters or {}
+    # Popped here, not in the view: the dict the view hands to
+    # cache.get_or_compute has to keep both keys, or two different
+    # sale-period selections hash to one cache entry and serve each
+    # other's numbers.
+    filters, sale_period_selection = pop_sale_period(filters or {})
+    # None means no filter active (every query stays on the materialized
+    # views). [] means the filter IS active but nothing is configured for
+    # it, which must read as zeros rather than as the unfiltered total.
+    ranges = sale_period_ranges(brand_ids, sale_period_selection) if sale_period_selection else None
     financial_year = filters.get("financial_year")
     month = filters.get("month")
 
     if financial_year and month:
         granularity = "week"
-        breakdown = _dashboard_weekly_breakdown(brand_ids, financial_year, month, filters)
+        breakdown = _dashboard_weekly_breakdown(brand_ids, financial_year, month, filters, ranges)
     elif financial_year:
         granularity = "month"
-        breakdown = _dashboard_monthly_breakdown(brand_ids, filters)
+        breakdown = _dashboard_monthly_breakdown(brand_ids, filters, ranges)
     else:
         granularity = "year"
-        breakdown = _dashboard_yearly_breakdown(brand_ids, filters)
+        breakdown = _dashboard_yearly_breakdown(brand_ids, filters, ranges)
 
     total = {
         "mrp_value": sum((row["mrp_value"] or 0) for row in breakdown),
@@ -77,36 +86,109 @@ def dashboard_summary(brand_ids: list[int], filters: dict = None) -> dict:
         if not total["mrp_value"]
         else round(100 * (1 - total["net_value"] / total["mrp_value"]), 2)
     )
-    total["gross_earning"] = gross_earning(brand_ids, filters)
+    total["gross_earning"] = gross_earning(brand_ids, filters, ranges)
     # A fresh query over the *whole* filtered range, never summed from
     # the breakdown rows above -- a store active in more than one period
     # would otherwise get double-counted.
-    total["active_doors"] = active_doors(brand_ids, filters)
+    total["active_doors"] = active_doors(brand_ids, filters, ranges)
     return {"total": total, "breakdown": breakdown, "granularity": granularity}
 
 
-def _dashboard_yearly_breakdown(brand_ids: list[int], filters: dict) -> list[dict]:
+def _fact_breakdown_sql(
+    brand_ids: list[int],
+    filters: dict,
+    sale_period_ranges: list | None,
+    select: str,
+    group_by: str,
+    order_by: str,
+) -> tuple[str, dict]:
+    """The fact_sales-backed twin of the Dashboard's materialized-view
+    breakdowns, used only while a sale-period filter is active.
+
+    One builder for both the yearly and monthly variants so a later fix
+    to the filtering lands on both rather than on whichever one someone
+    happened to be looking at -- only the grouped column differs.
+
+    The dim_product/dim_store joins are unconditional because the alias
+    prefixes in MV_COLUMNS["fact_sales"] require them; both are primary
+    key joins on indexed foreign keys. active_doors counts store_id, not
+    store_name, to stay identical to what the materialized-view path
+    counts -- the two store identities differ (see MV_COLUMNS), and
+    diverging here would make the number jump the moment a filter is
+    applied and look like a bug in this feature.
+    """
+    where_sql, where_params = build_where("fact_sales", filters)
+    extra_where = f"AND {where_sql}" if where_sql else ""
+    date_sql, date_params = _calendar_date_conditions(filters)
+    extra_date_where = f"AND {date_sql}" if date_sql else ""
+    window_sql, window_params = build_sale_period_where(sale_period_ranges, alias="f")
+    extra_window_where = f"AND {window_sql}" if window_sql else ""
+
+    sql = f"""
+        SELECT
+            {select},
+            SUM(f.mrp_value) AS mrp_value,
+            SUM(f.net_value) AS net_value,
+            SUM(f.discount_value) AS discount_value,
+            SUM(f.quantity) AS quantity,
+            COUNT(DISTINCT f.store_id) AS active_doors
+        FROM fact_sales f
+        JOIN dim_calendar c ON c.date_id = f.date_id
+        JOIN dim_product p ON p.product_id = f.product_id
+        JOIN dim_store st ON st.store_id = f.store_id
+        WHERE f.brand_id = ANY(%(brand_ids)s)
+          {extra_date_where}
+          {extra_window_where}
+          {extra_where}
+        GROUP BY {group_by}
+        ORDER BY {order_by}
+    """
+    params = {"brand_ids": brand_ids, **date_params, **window_params, **where_params}
+    return sql, params
+
+
+def _dashboard_yearly_breakdown(
+    brand_ids: list[int], filters: dict, sale_period_ranges: list | None = None
+) -> list[dict]:
     """Queries mv_category_perf -- the same view category_ranking uses --
     rather than a coarser (brand x FY x month x season)-only view, since the
     dashboard is also filterable by category/sub_category/store, which
     only a view with that grain can answer; summing all the way up to just
-    financial_year here still yields correct brand-wide totals."""
-    where_sql, where_params = build_where("dashboard_category_perf", filters)
-    extra_where = f"AND {where_sql}" if where_sql else ""
-    sql = f"""
-        SELECT
-            financial_year,
-            SUM(mrp_value) AS mrp_value,
-            SUM(net_value) AS net_value,
-            SUM(discount_value) AS discount_value,
-            SUM(quantity) AS quantity,
-            COUNT(DISTINCT store_id) AS active_doors
-        FROM mv_category_perf
-        WHERE brand_id = ANY(%(brand_ids)s) {extra_where}
-        GROUP BY financial_year
-        ORDER BY financial_year NULLS LAST
+    financial_year here still yields correct brand-wide totals.
+
+    With a sale-period filter active it has to drop to fact_sales
+    instead: no materialized view keeps a date column (they all stop at
+    financial_year/month_no), so a window that starts mid-month simply
+    cannot be expressed over them. Same deliberate exception
+    gross_earning already makes, and for the same reason. With no such
+    filter the materialized-view path below is untouched.
     """
-    params = {"brand_ids": brand_ids, **where_params}
+    if sale_period_ranges is not None:
+        sql, params = _fact_breakdown_sql(
+            brand_ids,
+            filters,
+            sale_period_ranges,
+            select="c.financial_year AS financial_year",
+            group_by="c.financial_year",
+            order_by="c.financial_year NULLS LAST",
+        )
+    else:
+        where_sql, where_params = build_where("dashboard_category_perf", filters)
+        extra_where = f"AND {where_sql}" if where_sql else ""
+        sql = f"""
+            SELECT
+                financial_year,
+                SUM(mrp_value) AS mrp_value,
+                SUM(net_value) AS net_value,
+                SUM(discount_value) AS discount_value,
+                SUM(quantity) AS quantity,
+                COUNT(DISTINCT store_id) AS active_doors
+            FROM mv_category_perf
+            WHERE brand_id = ANY(%(brand_ids)s) {extra_where}
+            GROUP BY financial_year
+            ORDER BY financial_year NULLS LAST
+        """
+        params = {"brand_ids": brand_ids, **where_params}
     with connection.cursor() as cursor:
         cursor.execute(sql, params)
         rows = _dictfetchall(cursor)
@@ -115,7 +197,9 @@ def _dashboard_yearly_breakdown(brand_ids: list[int], filters: dict) -> list[dic
     return rows
 
 
-def _dashboard_monthly_breakdown(brand_ids: list[int], filters: dict) -> list[dict]:
+def _dashboard_monthly_breakdown(
+    brand_ids: list[int], filters: dict, sale_period_ranges: list | None = None
+) -> list[dict]:
     """A single financial_year's months -- filters already pins the year
     (build_where turns it into the same WHERE financial_year = ... clause
     dashboard_filter_options's dropdown relies on), so grouping by
@@ -123,22 +207,36 @@ def _dashboard_monthly_breakdown(brand_ids: list[int], filters: dict) -> list[di
     across years. Ordered by calendar_year then month_no (not month_no
     alone) so April..March reads left-to-right, matching the fiscal
     year's actual month order."""
-    where_sql, where_params = build_where("dashboard_category_perf", filters)
-    extra_where = f"AND {where_sql}" if where_sql else ""
-    sql = f"""
-        SELECT
-            month_name,
-            SUM(mrp_value) AS mrp_value,
-            SUM(net_value) AS net_value,
-            SUM(discount_value) AS discount_value,
-            SUM(quantity) AS quantity,
-            COUNT(DISTINCT store_id) AS active_doors
-        FROM mv_category_perf
-        WHERE brand_id = ANY(%(brand_ids)s) {extra_where}
-        GROUP BY month_no, month_name
-        ORDER BY MIN(calendar_year), month_no
-    """
-    params = {"brand_ids": brand_ids, **where_params}
+    if sale_period_ranges is not None:
+        # Ordered by the real earliest date rather than the MV's
+        # calendar_year/month_no pair -- on fact_sales the actual date is
+        # available, so no fiscal arithmetic is needed to get April..March
+        # reading left to right.
+        sql, params = _fact_breakdown_sql(
+            brand_ids,
+            filters,
+            sale_period_ranges,
+            select="c.month_name AS month_name",
+            group_by="c.month_no, c.month_name",
+            order_by="MIN(f.sale_date)",
+        )
+    else:
+        where_sql, where_params = build_where("dashboard_category_perf", filters)
+        extra_where = f"AND {where_sql}" if where_sql else ""
+        sql = f"""
+            SELECT
+                month_name,
+                SUM(mrp_value) AS mrp_value,
+                SUM(net_value) AS net_value,
+                SUM(discount_value) AS discount_value,
+                SUM(quantity) AS quantity,
+                COUNT(DISTINCT store_id) AS active_doors
+            FROM mv_category_perf
+            WHERE brand_id = ANY(%(brand_ids)s) {extra_where}
+            GROUP BY month_no, month_name
+            ORDER BY MIN(calendar_year), month_no
+        """
+        params = {"brand_ids": brand_ids, **where_params}
     with connection.cursor() as cursor:
         cursor.execute(sql, params)
         rows = _dictfetchall(cursor)
@@ -148,7 +246,11 @@ def _dashboard_monthly_breakdown(brand_ids: list[int], filters: dict) -> list[di
 
 
 def _dashboard_weekly_breakdown(
-    brand_ids: list[int], financial_year: str, month: int, filters: dict
+    brand_ids: list[int],
+    financial_year: str,
+    month: int,
+    filters: dict,
+    sale_period_ranges: list | None = None,
 ) -> list[dict]:
     """A single financial_year + month's weeks. The one deliberate
     exception to "never scan fact_sales directly" (plan.md Day 7): no
@@ -163,9 +265,15 @@ def _dashboard_weekly_breakdown(
     Weeks are ISO (Monday-start) via date_trunc, labeled by their
     chronological position within the month ("Week 1", "Week 2", ...)
     rather than the raw ISO week-of-year number, which wraps confusingly
-    at year boundaries and means nothing to a store manager."""
+    at year boundaries and means nothing to a store manager. Note that a
+    sale-period window starting mid-month makes "Week 1" the window's
+    first week, not the month's -- the labels have always been positional
+    over whatever weeks come back, this filter just makes that reachable
+    more often."""
     where_sql, where_params = build_where("fact_sales", filters)
     extra_where = f"AND {where_sql}" if where_sql else ""
+    window_sql, window_params = build_sale_period_where(sale_period_ranges, alias="f")
+    extra_window_where = f"AND {window_sql}" if window_sql else ""
     sql = f"""
         SELECT
             date_trunc('week', f.sale_date)::date AS week_start,
@@ -181,6 +289,7 @@ def _dashboard_weekly_breakdown(
         WHERE f.brand_id = ANY(%(brand_ids)s)
           AND c.financial_year = %(financial_year)s
           AND c.month_no = %(month_no)s
+          {extra_window_where}
           {extra_where}
         GROUP BY week_start
         ORDER BY week_start
@@ -189,6 +298,7 @@ def _dashboard_weekly_breakdown(
         "brand_ids": brand_ids,
         "financial_year": financial_year,
         "month_no": month,
+        **window_params,
         **where_params,
     }
     with connection.cursor() as cursor:
@@ -200,7 +310,33 @@ def _dashboard_weekly_breakdown(
     return rows
 
 
-def gross_earning(brand_ids: list[int], filters: dict = None) -> Decimal:
+def _calendar_date_conditions(filters: dict) -> tuple[str, dict]:
+    """financial_year / month pinned against dim_calendar, for the
+    fact_sales-backed queries.
+
+    MV_COLUMNS["fact_sales"] deliberately omits both, so build_where
+    cannot serve them and -- because it drops unsupported keys silently
+    -- a fact_sales query that forgets this seam renders the user's
+    chosen year as a label over every year's numbers. Shared rather than
+    written inline at each call site so a new fact_sales query can't
+    forget it.
+
+    Returns ("", {}) when neither is set; the fragment has no leading
+    AND, same convention as build_where.
+    """
+    conditions, params = [], {}
+    if filters.get("financial_year"):
+        conditions.append("c.financial_year = %(financial_year)s")
+        params["financial_year"] = filters["financial_year"]
+    if filters.get("month"):
+        conditions.append("c.month_no = %(month_no)s")
+        params["month_no"] = filters["month"]
+    return " AND ".join(conditions), params
+
+
+def gross_earning(
+    brand_ids: list[int], filters: dict = None, sale_period_ranges: list | None = None
+) -> Decimal:
     """Net sales x whichever gross-earning rate was actually in effect
     on each sale's own date (masterdata.BrandGrossEarningRate), falling
     back to DEFAULT_GROSS_EARNING_PCT for any date with no configured
@@ -220,12 +356,11 @@ def gross_earning(brand_ids: list[int], filters: dict = None) -> Decimal:
     where_sql, where_params = build_where("fact_sales", filters)
     extra_where = f"AND {where_sql}" if where_sql else ""
 
-    date_conditions = []
-    if filters.get("financial_year"):
-        date_conditions.append("c.financial_year = %(financial_year)s")
-    if filters.get("month"):
-        date_conditions.append("c.month_no = %(month_no)s")
-    extra_date_where = f"AND {' AND '.join(date_conditions)}" if date_conditions else ""
+    date_sql, date_params = _calendar_date_conditions(filters)
+    extra_date_where = f"AND {date_sql}" if date_sql else ""
+
+    window_sql, window_params = build_sale_period_where(sale_period_ranges, alias="f")
+    extra_window_where = f"AND {window_sql}" if window_sql else ""
 
     sql = f"""
         WITH daily AS (
@@ -236,6 +371,7 @@ def gross_earning(brand_ids: list[int], filters: dict = None) -> Decimal:
             JOIN dim_store st ON st.store_id = f.store_id
             WHERE f.brand_id = ANY(%(brand_ids)s)
               {extra_date_where}
+              {extra_window_where}
               {extra_where}
             GROUP BY f.brand_id, c.date
         )
@@ -254,9 +390,9 @@ def gross_earning(brand_ids: list[int], filters: dict = None) -> Decimal:
     """
     params = {
         "brand_ids": brand_ids,
-        "financial_year": filters.get("financial_year"),
-        "month_no": filters.get("month"),
         "default_pct": DEFAULT_GROSS_EARNING_PCT,
+        **date_params,
+        **window_params,
         **where_params,
     }
     with connection.cursor() as cursor:
@@ -265,16 +401,51 @@ def gross_earning(brand_ids: list[int], filters: dict = None) -> Decimal:
     return row[0] if row and row[0] is not None else Decimal("0")
 
 
-def active_doors(brand_ids: list[int], filters: dict = None) -> int:
+def active_doors(
+    brand_ids: list[int], filters: dict = None, sale_period_ranges: list | None = None
+) -> int:
     """Distinct stores with at least one sale in the current filter
     selection -- "how many unique retailers/doors are active" (client
-    feedback). Always queried from mv_category_perf directly (it already
+    feedback). Queried from mv_category_perf directly (it already
     has financial_year/month_no columns at its own grain via
     dashboard_category_perf's MV_COLUMNS entry), regardless of which
     breakdown granularity happens to be displayed -- the weekly view's
     fact_sales scan is deliberately narrowed to one brand-month, but this
-    total must reflect the full filtered range either way."""
-    where_sql, where_params = build_where("dashboard_category_perf", filters or {})
+    total must reflect the full filtered range either way.
+
+    A sale-period filter is the one case that has to drop to fact_sales,
+    since the view has no date column to compare a window against.
+    store_id is counted on both paths, deliberately: the two store
+    identities differ (the view's store filter matches by name, see
+    MV_COLUMNS), and switching to names here would make the count move
+    the moment a season is picked, which reads as this feature being
+    broken rather than as the pre-existing inconsistency it is.
+    """
+    filters = filters or {}
+    if sale_period_ranges is not None:
+        where_sql, where_params = build_where("fact_sales", filters)
+        extra_where = f"AND {where_sql}" if where_sql else ""
+        date_sql, date_params = _calendar_date_conditions(filters)
+        extra_date_where = f"AND {date_sql}" if date_sql else ""
+        window_sql, window_params = build_sale_period_where(sale_period_ranges, alias="f")
+        extra_window_where = f"AND {window_sql}" if window_sql else ""
+        sql = f"""
+            SELECT COUNT(DISTINCT f.store_id)
+            FROM fact_sales f
+            JOIN dim_calendar c ON c.date_id = f.date_id
+            JOIN dim_product p ON p.product_id = f.product_id
+            JOIN dim_store st ON st.store_id = f.store_id
+            WHERE f.brand_id = ANY(%(brand_ids)s)
+              {extra_date_where}
+              {extra_window_where}
+              {extra_where}
+        """
+        params = {"brand_ids": brand_ids, **date_params, **window_params, **where_params}
+        with connection.cursor() as cursor:
+            cursor.execute(sql, params)
+            return cursor.fetchone()[0]
+
+    where_sql, where_params = build_where("dashboard_category_perf", filters)
     extra_where = f"AND {where_sql}" if where_sql else ""
     sql = f"""
         SELECT COUNT(DISTINCT store_id) FROM mv_category_perf
