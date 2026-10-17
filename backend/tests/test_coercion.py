@@ -48,6 +48,31 @@ def test_to_excel_date_from_calendar_date_string():
     assert coercion.to_excel_date("2023-04-05") == date(2023, 4, 5)
 
 
+def test_to_excel_date_reads_dd_mm_yyyy_strings_day_first():
+    """Kraus's real exports mix proper datetimes with DD-MM-YYYY strings in
+    the same column. pandas defaults to month-first, which parses
+    "01-09-2026" as 9 January -- silently wrong for the first twelve days
+    of any month, and correct from the 13th onward, so the corruption
+    hides inside data that otherwise looks healthy.
+
+    Measured across the real files: 108 rows prove day-first (a first
+    component above 12, unparseable any other way) and none prove
+    month-first."""
+    assert coercion.to_excel_date("01-09-2026") == date(2026, 9, 1)
+    assert coercion.to_excel_date("12-09-2026") == date(2026, 9, 12)
+    assert coercion.to_excel_date("05-09-2026") == date(2026, 9, 5)
+    # Unambiguous either way -- pinned so the flag can't silently flip back.
+    assert coercion.to_excel_date("15-09-2026") == date(2026, 9, 15)
+    assert coercion.to_excel_date("31-12-2026") == date(2026, 12, 31)
+
+
+def test_to_excel_date_leaves_iso_strings_alone():
+    """dayfirst only disambiguates DD-MM vs MM-DD; an ISO date has no
+    ambiguity to resolve and must be unaffected."""
+    assert coercion.to_excel_date("2026-09-01") == date(2026, 9, 1)
+    assert coercion.to_excel_date("2026-12-31") == date(2026, 12, 31)
+
+
 def test_to_excel_date_rejects_garbage():
     with pytest.raises(coercion.CoercionError):
         coercion.to_excel_date("not-a-date")
