@@ -65,16 +65,32 @@ def unit_mrp_from_mrp_and_quantity(row: dict) -> Decimal | None:
 
 def apply_store_identity_overrides(canonical_row: dict, validation_rules: dict) -> dict:
     """Corrects store_code/store_name for brands whose export swaps which
-    raw column holds the true, durable per-store code between different
-    files -- Kraus confirmed 2026-09-12: it has exactly 3 real stores
-    (KRA-1/PANKH, KRA-2/DAFTARI TEXTILES PVT LTD, KRA-3/THE BOMBAY
-    FASHION), but some of its exports put the KRA-x code under STORE NAME
-    instead of STORE CODE, with an unrelated per-row reference number in
-    the other column. Whichever of the two mapped values matches a known
-    code in store_identity_overrides, that becomes store_code and the
-    config's name for it becomes store_name -- regardless of which raw
-    column either value was originally mapped from. Mutates and returns
-    canonical_row."""
+    raw column holds the true, durable per-store code between files.
+
+    Kraus is the case this exists for: some of its exports put the KRA-x
+    tier code under STORE NAME and an unrelated per-row reference number
+    under STORE CODE. Taking STORE CODE at face value there turns one
+    physical shop into hundreds of fake per-invoice ones.
+
+    Whichever of the two mapped values matches a known code in
+    store_identity_overrides becomes store_code, and the config's name
+    for it becomes store_name -- regardless of which raw column either
+    value came from.
+
+    store_identity_code_pattern then catches the codes the table does NOT
+    know yet. The table is an allowlist, so without this an unseen tier
+    code falls straight through and fractures exactly as before -- which
+    is what happened when KRA-4/PAHNAWA first appeared. A value matching
+    the pattern is a tier code wherever it sits, so it is used as
+    store_code even when no name is configured for it, and stands in as
+    store_name until someone supplies the real one. That degrades to one
+    correctly-keyed store with an ugly name, instead of hundreds of fake
+    ones, and keeps store_code stable so adding the real name later never
+    moves the store (which is what would otherwise duplicate rows on a
+    re-upload -- see tests/test_kraus_reupload_duplication.py).
+
+    Mutates and returns canonical_row.
+    """
     overrides = validation_rules.get("store_identity_overrides")
     if not overrides:
         return canonical_row
@@ -82,9 +98,17 @@ def apply_store_identity_overrides(canonical_row: dict, validation_rules: dict) 
     code, name = canonical_row.get("store_code"), canonical_row.get("store_name")
     if code in overrides:
         canonical_row["store_name"] = overrides[code]
-    elif name in overrides:
+        return canonical_row
+    if name in overrides:
         canonical_row["store_code"] = name
         canonical_row["store_name"] = overrides[name]
+        return canonical_row
+
+    pattern = validation_rules.get("store_identity_code_pattern")
+    if pattern and name and re.fullmatch(pattern, str(name).strip()):
+        # Swapped columns, tier code not in the table yet.
+        canonical_row["store_code"] = str(name).strip()
+        canonical_row["store_name"] = str(name).strip()
     return canonical_row
 
 
