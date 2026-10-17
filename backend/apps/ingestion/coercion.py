@@ -81,15 +81,23 @@ def to_excel_date(value) -> date:
             pass
         # Explicit formats, tried in order, before any heuristic parsing.
         #
-        # Every brand here writes DD-MM-YYYY, but pandas guesses
-        # month-first: "01-09-2026" became 9 January instead of 1
-        # September. That misreads only the first twelve days of a month
+        # Every column actually mapped to sale_date writes day-first,
+        # but pandas guesses month-first: "01-09-2026" became 9 January
+        # instead of 1 September. That misreads only the first twelve days of a month
         # and handles the 13th onward correctly, so the corruption hides
         # inside data that still looks healthy -- a September upload
         # scattered 21 of its rows across eight other months before this
         # was caught. Measured across the real exports, 108 rows prove
         # day-first (a leading component above 12, unparseable any other
         # way) and none prove month-first.
+        #
+        # Worth knowing before widening this: Killer's and Junior Killer's
+        # INVOICE DATE columns DO hold month-first strings (151 and 8 rows
+        # proven). They are harmless only because neither is date-cast --
+        # both brands take sale_date from NEW DATE, an Excel serial
+        # integer, and INVOICE DATE is captured to extra as raw text. Point
+        # a date cast at one of those columns and this function would
+        # misread it; that needs a per-config format, not a global default.
         #
         # pandas' own dayfirst=True is NOT the fix: it applies to ISO
         # strings too, turning "2023-04-05" into 4 May. ISO therefore has
