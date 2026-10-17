@@ -71,10 +71,27 @@ strings, but it is never date-cast — see the comment in
 
 ## Why re-uploading is not enough on its own
 
-`fact_sales` replace is scoped by `(store, month)`. The bad rows belong
-to **fake** stores, so a re-upload resolving to the real ones writes a
-different slice and leaves the old rows untouched. Nothing would clear
-the Oct–Dec orphans either, since no source file covers those months.
+`fact_sales` replace is scoped by `(store_id, year, month)`. The bad
+rows belong to **fake** stores, so a re-upload resolving to the real
+ones writes a different slice and leaves the old rows untouched.
+Nothing would clear the Oct–Dec orphans either, since no source file
+covers those months.
+
+## Do not upload Kraus again before step 3
+
+This is the part that bites. Deploying the fixes without repairing the
+data makes the **next** Kraus upload double-count: the corrected rows
+land under the real stores while the old rows stay under the fake ones,
+and both are counted.
+
+Verified, not assumed —
+`tests/test_kraus_reupload_duplication.py` reproduces it end to end: one
+sale, uploaded once before the fix and once after, ends up as two
+`fact_sales` rows, one under each store.
+
+So the order matters. Either run the repair before the next Kraus file
+arrives, or hold Kraus uploads until it is done. A brand-new month that
+has never been uploaded is unaffected and loads cleanly.
 
 ## The repair, in order
 
