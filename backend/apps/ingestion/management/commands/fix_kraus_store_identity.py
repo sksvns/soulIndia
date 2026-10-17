@@ -1,17 +1,28 @@
-"""One-time repair for Kraus DimStore rows created before
-apps.ingestion.derivations.apply_store_identity_overrides existed
-(2026-09-12). Some of Kraus's real exports put the KRA-x tier code under
-STORE NAME instead of STORE CODE, with an unrelated, non-identifying
-per-row reference number in the other column -- every ingestion before
-the fix took STORE CODE at face value regardless, fracturing what are
-really just 3 physical stores (KRA-1/PANKH, KRA-2/DAFTARI TEXTILES PVT
-LTD, KRA-3/THE BOMBAY FASHION) into hundreds of fake ones.
+"""Repair for Kraus DimStore rows fractured by a swapped-column export.
 
-For every already-ingested fake DimStore row (store_name is one of the
-3 real names but store_code isn't the matching KRA-x code itself),
-repoints every fact_sales row referencing it to the correct canonical
-DimStore, then deletes the now-orphaned fake row. Idempotent -- re-
-running finds nothing left to repair.
+Some of Kraus's real exports put the KRA-x tier code under STORE NAME
+instead of STORE CODE, with an unrelated, non-identifying per-row
+reference number in the other column. Any ingestion that takes STORE
+CODE at face value fractures one physical store into hundreds of fake
+per-invoice ones.
+
+apps.ingestion.derivations.apply_store_identity_overrides prevents that
+at ingest time, but only for codes present in the brand's
+store_identity_overrides config -- so this command exists for two
+situations: data loaded before that fix existed (2026-09-12), and data
+loaded for a retailer that had not yet been added to the override table
+(KRA-4/PAHNAWA, 2026-10-18).
+
+The override table is read from the brand's upload config rather than
+hardcoded here. It used to be a copy, and the copy went stale the moment
+a 4th retailer appeared: the seed knew about KRA-4 and this command did
+not, so it would have left exactly the rows it exists to repair. One
+source of truth, seeded from kraus_womenswear.json.
+
+For every fake DimStore row (store_name holds a tier code rather than a
+real name), repoints every fact_sales row referencing it to the correct
+canonical DimStore, then deletes the now-orphaned fake row. Idempotent
+-- re-running finds nothing left to repair.
 """
 
 from django.core.management.base import BaseCommand, CommandError
@@ -20,19 +31,13 @@ from django.db import transaction
 from apps.analytics import cache as analytics_cache
 from apps.analytics.materialized_views import refresh_all
 from apps.ingestion.models import FactSales
-from apps.masterdata.models import DimBrand, DimStore
-
-STORE_IDENTITY_OVERRIDES = {
-    "KRA-1": "PANKH",
-    "KRA-2": "DAFTARI TEXTILES PVT LTD",
-    "KRA-3": "THE BOMBAY FASHION",
-}
+from apps.masterdata.models import BrandUploadConfig, DimBrand, DimStore
 
 
 class Command(BaseCommand):
     help = (
-        "One-time repair: merge Kraus's fake per-invoice 'stores' into the 3 real "
-        "stores, repointing fact_sales rows and deleting the orphaned duplicates."
+        "Merge Kraus's fake per-invoice 'stores' into the real ones, repointing "
+        "fact_sales rows and deleting the orphaned duplicates."
     )
 
     def add_arguments(self, parser):
@@ -46,8 +51,17 @@ class Command(BaseCommand):
         except DimBrand.DoesNotExist:
             raise CommandError("No KRAUS brand found.")
 
+        overrides = {}
+        for config in BrandUploadConfig.objects.filter(brand=brand):
+            overrides.update(config.validation_rules.get("store_identity_overrides", {}))
+        if not overrides:
+            raise CommandError(
+                "KRAUS has no store_identity_overrides configured -- run "
+                "seed_upload_configs first, or this would silently repair nothing."
+            )
+
         canonical = {}
-        for code, name in STORE_IDENTITY_OVERRIDES.items():
+        for code, name in overrides.items():
             store, _ = DimStore.objects.get_or_create(
                 brand=brand, store_code=code, defaults={"store_name": name}
             )
@@ -61,9 +75,7 @@ class Command(BaseCommand):
         # store_name="KRA-3" -- never the other way around, since a
         # correctly-resolved row's store_name is always the real name
         # ("THE BOMBAY FASHION"), which never equals a tier code.
-        fake_stores = list(
-            DimStore.objects.filter(brand=brand, store_name__in=STORE_IDENTITY_OVERRIDES.keys())
-        )
+        fake_stores = list(DimStore.objects.filter(brand=brand, store_name__in=overrides.keys()))
 
         if not fake_stores:
             self.stdout.write(

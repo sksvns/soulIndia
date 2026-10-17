@@ -6,21 +6,104 @@
   "source_file_reference": "KRAUS - SALE REPORT-YTD-June.xlsx, sheet 'SALE REPORT' -- client-confirmed 2026-07-18 (WhatsApp: 'Use this, we will use the same format going forward') this is the ongoing export format. Supersedes the original one-off sample (Kraus Sales.xlsx, TRANSACTION DATE/RETAILER/ARTICLE NO/STYLE NAME vocabulary) this brand was onboarded against earlier the same day -- that mapping never had any real data loaded under it (0 fact_sales rows for KRAUS at the time of this change), so this is a clean replacement, not a migration.",
   "sheet_name": "SALE REPORT",
   "column_map": {
-    "sale_date": { "source": ["CORRECTED DATE"], "cast": "excel_serial_date", "required": true },
-    "month": { "source": ["MONTH"], "cast": "str", "trusted_as_supplied": true },
-    "invoice_no": { "source": ["INVOICE NO"], "cast": "str", "required": true },
-    "store_code": { "source": ["STORE CODE"], "cast": "str", "required": true },
-    "store_name": { "source": ["STORE NAME"], "cast": "str" },
-    "barcode": { "source": ["EAN CODE"], "cast": "barcode", "required": true },
-    "article_code": { "source": ["ITEM NAME"], "cast": "str", "required": true },
-    "category": { "source": ["CATEGORY"], "cast": "str" },
-    "color": { "source": ["SHADE"], "cast": "str" },
-    "size": { "source": ["SIZE"], "cast": "str" },
-    "unit_mrp": { "cast": "decimal", "required": true },
-    "quantity": { "source": ["QTY SALE"], "cast": "int", "required": true },
-    "mrp_value": { "source": ["MRP VALUE"], "cast": "decimal", "required": true },
-    "net_value": { "source": ["NET SALE VALUE"], "cast": "decimal", "default_if_blank": "0" },
-    "discount_value": { "source": ["DISCOUNT VALUE"], "cast": "decimal", "default_if_blank": "0" }
+    "sale_date": {
+      "source": [
+        "CORRECTED DATE"
+      ],
+      "cast": "excel_serial_date",
+      "required": true
+    },
+    "month": {
+      "source": [
+        "MONTH"
+      ],
+      "cast": "str",
+      "trusted_as_supplied": true
+    },
+    "invoice_no": {
+      "source": [
+        "INVOICE NO"
+      ],
+      "cast": "str",
+      "required": true
+    },
+    "store_code": {
+      "source": [
+        "STORE CODE"
+      ],
+      "cast": "str",
+      "required": true
+    },
+    "store_name": {
+      "source": [
+        "STORE NAME"
+      ],
+      "cast": "str"
+    },
+    "barcode": {
+      "source": [
+        "EAN CODE"
+      ],
+      "cast": "barcode",
+      "required": true
+    },
+    "article_code": {
+      "source": [
+        "ITEM NAME"
+      ],
+      "cast": "str",
+      "required": true
+    },
+    "category": {
+      "source": [
+        "CATEGORY"
+      ],
+      "cast": "str"
+    },
+    "color": {
+      "source": [
+        "SHADE"
+      ],
+      "cast": "str"
+    },
+    "size": {
+      "source": [
+        "SIZE"
+      ],
+      "cast": "str"
+    },
+    "unit_mrp": {
+      "cast": "decimal",
+      "required": true
+    },
+    "quantity": {
+      "source": [
+        "QTY SALE"
+      ],
+      "cast": "int",
+      "required": true
+    },
+    "mrp_value": {
+      "source": [
+        "MRP VALUE"
+      ],
+      "cast": "decimal",
+      "required": true
+    },
+    "net_value": {
+      "source": [
+        "NET SALE VALUE"
+      ],
+      "cast": "decimal",
+      "default_if_blank": "0"
+    },
+    "discount_value": {
+      "source": [
+        "DISCOUNT VALUE"
+      ],
+      "cast": "decimal",
+      "default_if_blank": "0"
+    }
   },
   "extra_source_columns": [
     "INVOICE DATE",
@@ -28,8 +111,13 @@
   ],
   "validation_rules": {
     "required_canonical_fields": [
-      "sale_date", "invoice_no", "store_code", "barcode",
-      "unit_mrp", "quantity", "mrp_value"
+      "sale_date",
+      "invoice_no",
+      "store_code",
+      "barcode",
+      "unit_mrp",
+      "quantity",
+      "mrp_value"
     ],
     "derived_fields": {
       "unit_mrp": {
@@ -40,7 +128,8 @@
     "store_identity_overrides": {
       "KRA-1": "PANKH",
       "KRA-2": "DAFTARI TEXTILES PVT LTD",
-      "KRA-3": "THE BOMBAY FASHION"
+      "KRA-3": "THE BOMBAY FASHION",
+      "KRA-4": "PAHNAWA"
     },
     "notes": [
       "This file has TWO sheets -- 'REPORT' (an 8-row pivot summary) and 'SALE REPORT' (the real 718-row transaction detail). sheet_name is set explicitly to 'SALE REPORT': the sheet-name-fallback (falls back to sheet index 0 if the configured name isn't found) would otherwise silently land on 'REPORT' instead, ingesting an 8-row pivot summary rather than the 718 real transactions.",
@@ -52,7 +141,8 @@
       "EAN CODE has trailing non-breaking-space padding on a meaningful minority of rows (191/718, e.g. '8905747548711\\xa0\\xa0\\xa0...') -- confirmed the existing barcode caster's str.strip() already strips \\xa0 along with ordinary whitespace, so this needed no code change, just verification that it was actually handled.",
       "STORE NAME has an inconsistent-casing duplicate ('PANKH' vs 'Pankh', same STORE CODE 'KRA-1') -- confirmed harmless: store_name is one of row_mapper's TEXT_DIMENSION_FIELDS, uppercased unconditionally regardless of this config -- both variants normalize to the same 'PANKH' before a store row is ever created.",
       "INVOICE NO is mixed int/str in the raw file (382/336 rows respectively), same convention as Pepe's BillNo and Killer's Bill No -- always cast to string, never numeric.",
-      "CORRECTED 2026-09-12 (client confirmed): Kraus has exactly 3 real stores total -- KRA-1/PANKH, KRA-2/DAFTARI TEXTILES PVT LTD, KRA-3/THE BOMBAY FASHION. The original YTD sample file above happened to have STORE NAME=real name / STORE CODE=KRA-x for all rows, so store identity was assumed to resolve by STORE CODE alone. But subsequent real exports (e.g. 'KRAUS - SALE REPORT JAN 26 TO AUG 26.xlsx') swap this per row: STORE NAME holds the KRA-x tier code and STORE CODE holds an unrelated, non-identifying per-row reference number (not a 4th+ store) -- so taking STORE CODE at face value there fractured one real store into hundreds of fake ones. store_identity_overrides (above) is the fix: apps.ingestion.derivations.apply_store_identity_overrides checks BOTH mapped values against this table after column mapping and normalizes store_code/store_name to the correct pair regardless of which raw column the KRA-x value came from."
+      "CORRECTED 2026-09-12 (client confirmed): Kraus has exactly 3 real stores total -- KRA-1/PANKH, KRA-2/DAFTARI TEXTILES PVT LTD, KRA-3/THE BOMBAY FASHION. The original YTD sample file above happened to have STORE NAME=real name / STORE CODE=KRA-x for all rows, so store identity was assumed to resolve by STORE CODE alone. But subsequent real exports (e.g. 'KRAUS - SALE REPORT JAN 26 TO AUG 26.xlsx') swap this per row: STORE NAME holds the KRA-x tier code and STORE CODE holds an unrelated, non-identifying per-row reference number (not a 4th+ store) -- so taking STORE CODE at face value there fractured one real store into hundreds of fake ones. store_identity_overrides (above) is the fix: apps.ingestion.derivations.apply_store_identity_overrides checks BOTH mapped values against this table after column mapping and normalizes store_code/store_name to the correct pair regardless of which raw column the KRA-x value came from.",
+      "CORRECTED 2026-10-18: a 4th real store appeared -- KRA-4/PAHNAWA, 14 rows in 'KRAUS - SALE REPORT  JAN 26 TO SEPT 26.xlsx' (September 2026, its first month). That file carries the CORRECT orientation (STORE NAME=real name, STORE CODE=KRA-x), so KRA-4/PAHNAWA resolved cleanly on its own; but the swapped-orientation exports re-uploaded afterwards put KRA-4 under STORE NAME, and because KRA-4 was missing from store_identity_overrides those rows fractured into fake per-invoice stores exactly as KRA-1/2/3 used to. The override table is the single source of truth for this -- adding a retailer means adding it HERE and re-running seed_upload_configs, nothing else."
     ]
   }
 }
