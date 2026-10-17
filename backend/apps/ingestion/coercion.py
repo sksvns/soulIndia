@@ -48,6 +48,20 @@ def to_barcode(value) -> str:
     return text
 
 
+# Ordered deliberately: unambiguous ISO shapes first, then the
+# day-first shapes every brand in this project actually supplies. A
+# string matching none of these falls through to pandas (see
+# to_excel_date).
+_STRING_DATE_FORMATS = (
+    "%Y-%m-%d",
+    "%Y/%m/%d",
+    "%d-%m-%Y",
+    "%d/%m/%Y",
+    "%d-%m-%y",
+    "%d/%m/%y",
+)
+
+
 def to_excel_date(value) -> date:
     if isinstance(value, datetime):
         return value.date()
@@ -65,7 +79,30 @@ def to_excel_date(value) -> date:
             return EXCEL_EPOCH + timedelta(days=float(stripped))
         except ValueError:
             pass
-        parsed = pd.to_datetime(stripped, errors="coerce")
+        # Explicit formats, tried in order, before any heuristic parsing.
+        #
+        # Every brand here writes DD-MM-YYYY, but pandas guesses
+        # month-first: "01-09-2026" became 9 January instead of 1
+        # September. That misreads only the first twelve days of a month
+        # and handles the 13th onward correctly, so the corruption hides
+        # inside data that still looks healthy -- a September upload
+        # scattered 21 of its rows across eight other months before this
+        # was caught. Measured across the real exports, 108 rows prove
+        # day-first (a leading component above 12, unparseable any other
+        # way) and none prove month-first.
+        #
+        # pandas' own dayfirst=True is NOT the fix: it applies to ISO
+        # strings too, turning "2023-04-05" into 4 May. ISO therefore has
+        # to be matched first and parsed on its own terms.
+        for date_format in _STRING_DATE_FORMATS:
+            try:
+                return datetime.strptime(stripped, date_format).date()
+            except ValueError:
+                continue
+        # Anything else (e.g. "1 September 2026") still goes through
+        # pandas, where dayfirst only breaks the DD/MM tie and cannot
+        # reach the ISO case already handled above.
+        parsed = pd.to_datetime(stripped, errors="coerce", dayfirst=True)
         if pd.isna(parsed):
             raise CoercionError(f"unparseable date: {value!r}")
         return parsed.date()
