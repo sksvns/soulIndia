@@ -177,3 +177,41 @@ def test_kraus_config_targets_the_sale_report_sheet_not_the_pivot_summary(kraus_
 
     assert result.ok, result.errors
     assert len(result.rows) == 3
+
+
+@pytest.mark.django_db
+def test_kraus_an_unconfigured_tier_code_still_resolves_to_one_store(kraus_brand_and_config):
+    """A retailer Kraus has not told us about yet.
+
+    store_identity_overrides is an allowlist, so before
+    store_identity_code_pattern existed an unseen tier code fell straight
+    through and STORE CODE was taken at face value -- fracturing the new
+    shop into one fake store per invoice. That is precisely what happened
+    to KRA-4/PAHNAWA, and it cost a production data repair.
+
+    Three invoices for an unknown KRA-9 must now collapse onto a single
+    correctly-keyed store. Its name is the code until someone configures
+    the real one, which is cosmetic and fixable in place -- store_code is
+    what matters, because it is what the rows are keyed by.
+    """
+    brand, config = kraus_brand_and_config
+    rows = [
+        {
+            **KRAUS_GOOD_ROWS[0],
+            "INVOICE NO": invoice,
+            "STORE NAME": "KRA-9",
+            "STORE CODE": reference,
+        }
+        for invoice, reference in [
+            (77001, "26-27/2(/239"),
+            (77002, "0202-0030465"),
+            (77003, "6265"),
+        ]
+    ]
+
+    result = run_pipeline(brand, config, kraus_workbook(rows), "kraus_unknown_tier.xlsx")
+
+    assert result.ok, result.errors
+    assert {r["store_code"] for r in result.rows} == {"KRA-9"}
+    for reference in ("26-27/2(/239", "0202-0030465", "6265"):
+        assert not DimStore.objects.filter(brand=brand, store_code=reference).exists()

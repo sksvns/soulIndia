@@ -93,6 +93,16 @@ So the order matters. Either run the repair before the next Kraus file
 arrives, or hold Kraus uploads until it is done. A brand-new month that
 has never been uploaded is unaffected and loads cleanly.
 
+**This cannot recur after the repair.** The fracturing is what made the
+two store ids differ in the first place, and
+`store_identity_code_pattern` now stops a tier code the override table
+has never seen from fracturing at all: it resolves to one store keyed by
+its own code, named by that code until the real name is configured.
+Adding the real name later updates that same store rather than moving
+its rows, so a re-upload replaces its own slice normally. The next new
+retailer therefore costs a cosmetic wrong name on one store, not a data
+repair.
+
 ## The repair, in order
 
 Nothing below has been run. Steps 1–2 are prerequisites — without step 2
