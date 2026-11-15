@@ -392,9 +392,21 @@ export interface FitChartResponse {
   cached_at: string
 }
 
+// document_type tells apart the kinds of file one brand can send -- sell-
+// through, purchase register, secondary sales, orders, closing stock. Phase
+// 1 only had the first, so a brand with a single config needs no choice made
+// and the Upload page keeps its two dropdowns.
+export type DocumentType =
+  | 'tertiary_sales'
+  | 'primary_purchase'
+  | 'secondary_sales'
+  | 'order'
+  | 'closing_stock'
+
 export interface UploadConfig {
   brand_code: string
   product_line: string
+  document_type: DocumentType
   name: string
 }
 

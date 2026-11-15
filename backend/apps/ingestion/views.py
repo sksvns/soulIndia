@@ -10,7 +10,7 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.masterdata.models import BrandUploadConfig, DimBrand
+from apps.masterdata.models import BrandUploadConfig, DimBrand, DocumentType
 
 from . import storage
 from .loader import DataAlterationNotPermitted, delete_by_filter, months_with_data, preview_delete
@@ -33,6 +33,14 @@ UPLOAD_REQUEST_SERIALIZER = inline_serializer(
         "file": serializers.FileField(),
         "brand_code": serializers.CharField(help_text="e.g. KILLER, PEPE"),
         "product_line": serializers.CharField(help_text="e.g. menswear"),
+        "document_type": serializers.ChoiceField(
+            choices=DocumentType.choices,
+            required=False,
+            help_text=(
+                "What kind of file this is. Omitted means tertiary sales, "
+                "which is what every Phase 1 upload is."
+            ),
+        ),
     },
 )
 
@@ -133,7 +141,16 @@ def _resolve_brand_config_and_year(params):
         )
 
     brand = get_object_or_404(DimBrand, brand_code=brand_code.upper(), active=True)
-    get_object_or_404(BrandUploadConfig, brand=brand, product_line=product_line, active=True)
+    # Pinned to tertiary sales: Delete Data only ever removes fact_sales
+    # rows, and without the pin this would raise MultipleObjectsReturned the
+    # moment a brand has a second config for another document type.
+    get_object_or_404(
+        BrandUploadConfig,
+        brand=brand,
+        product_line=product_line,
+        document_type=DocumentType.TERTIARY_SALES,
+        active=True,
+    )
 
     return (brand, product_line, financial_year), None
 
@@ -173,6 +190,20 @@ def _intake_upload(request):
     uploaded_file = request.FILES.get("file")
     brand_code = request.data.get("brand_code", "")
     product_line = request.data.get("product_line", "")
+    # Omitted means tertiary sales: every Phase 1 client sends no such field,
+    # and their uploads have to keep working untouched.
+    document_type = request.data.get("document_type") or DocumentType.TERTIARY_SALES
+
+    if document_type not in DocumentType.values:
+        return None, Response(
+            {
+                "detail": (
+                    f"unknown document_type {document_type!r}; "
+                    f"expected one of {sorted(DocumentType.values)}"
+                )
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
     if not uploaded_file or not brand_code or not product_line:
         return None, Response(
@@ -196,10 +227,16 @@ def _intake_upload(request):
 
     brand = get_object_or_404(DimBrand, brand_code=brand_code.upper(), active=True)
     config = get_object_or_404(
-        BrandUploadConfig, brand=brand, product_line=product_line, active=True
+        BrandUploadConfig,
+        brand=brand,
+        product_line=product_line,
+        document_type=document_type,
+        active=True,
     )
 
-    object_key = storage.build_upload_key(brand.brand_code, product_line, uploaded_file.name)
+    object_key = storage.build_upload_key(
+        brand.brand_code, product_line, uploaded_file.name, document_type
+    )
     storage.put(object_key, uploaded_file, content_type=uploaded_file.content_type)
 
     batch = UploadBatch.objects.create(

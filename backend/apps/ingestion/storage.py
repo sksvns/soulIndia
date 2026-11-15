@@ -34,10 +34,25 @@ def _client():
     return boto3.client("s3", **kwargs)
 
 
-def build_upload_key(brand_code: str, product_line: str, original_filename: str) -> str:
+def build_upload_key(
+    brand_code: str,
+    product_line: str,
+    original_filename: str,
+    document_type: str | None = None,
+) -> str:
+    """Immutable, collision-proof object key for a raw uploaded file.
+
+    document_type is part of the prefix so the bucket stays browsable once a
+    single brand sends purchases, secondary sales, orders and stock as well
+    as sell-through. It defaults to None, which reproduces the Phase 1 path
+    exactly -- historical keys are stored on UploadBatch and must keep
+    resolving.
+    """
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
     unique = uuid.uuid4().hex
     prefix = f"uploads/{brand_code.lower()}/{product_line}"
+    if document_type:
+        prefix = f"{prefix}/{document_type}"
     return f"{prefix}/{timestamp}_{unique}_{original_filename}"
 
 

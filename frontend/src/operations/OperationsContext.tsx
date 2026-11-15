@@ -15,7 +15,7 @@ import {
   uploadFile,
   type DeleteTarget,
 } from '../api/ingestion'
-import type { DeleteResult, UploadBatch, UploadStatus } from '../types'
+import type { DeleteResult, DocumentType, UploadBatch, UploadStatus } from '../types'
 
 const TERMINAL_STATUSES: UploadStatus[] = ['loaded', 'failed', 'rolled_back']
 const POLL_INTERVAL_MS = 2000
@@ -23,7 +23,12 @@ const POLL_INTERVAL_MS = 2000
 interface OperationsContextValue {
   uploadBatch: UploadBatch | null
   uploading: boolean
-  startUpload: (file: File, brandCode: string, productLine: string) => Promise<void>
+  startUpload: (
+    file: File,
+    brandCode: string,
+    productLine: string,
+    documentType?: DocumentType,
+  ) => Promise<void>
   deleting: boolean
   startDelete: (target: DeleteTarget) => Promise<DeleteResult>
 }
@@ -86,11 +91,11 @@ export function OperationsProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const startUpload = useCallback(
-    async (file: File, brandCode: string, productLine: string) => {
+    async (file: File, brandCode: string, productLine: string, documentType?: DocumentType) => {
       setUploading(true)
       setUploadBatch(null)
       try {
-        const created = await uploadFile(file, brandCode, productLine)
+        const created = await uploadFile(file, brandCode, productLine, documentType)
         setUploadBatch(created)
         pollUntilTerminal(created.batch_id, file.name)
       } catch (err) {
