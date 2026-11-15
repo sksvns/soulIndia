@@ -1,11 +1,17 @@
-"""Manages fact_sales' PostgreSQL declarative partitioning.
+"""Manages PostgreSQL declarative partitioning for the fact tables.
 
-fact_sales is PARTITION BY LIST(brand_id), and each brand partition is
-further PARTITION BY RANGE(sale_date) into one leaf partition per financial
-year (Apr-Mar). This is purely a physical storage/pruning optimization --
-it has nothing to do with the "never derive season/FY/month" business rule;
-the leaf partition boundaries just happen to align with the same Apr-Mar
-convention.
+Each fact table is PARTITION BY LIST(brand_id), and each brand partition is
+further PARTITION BY RANGE(<date column>) into one leaf partition per
+financial year (Apr-Mar). This is purely a physical storage/pruning
+optimization -- it has nothing to do with the "never derive season/FY/month"
+business rule; the leaf partition boundaries just happen to align with the
+same Apr-Mar convention.
+
+The table and its range column are parameters rather than hardcoded, because
+Phase 2 adds sibling fact tables for purchases and secondary sales that
+partition exactly the same way. They default to fact_sales/sale_date so every
+Phase 1 caller reads unchanged -- copying this file per table would have left
+five near-identical functions to drift apart.
 
 All functions here are idempotent: safe to call whether or not the target
 partition already exists.
@@ -31,12 +37,17 @@ def fy_bounds(start_year: int) -> tuple[date, date]:
     return date(start_year, 4, 1), date(start_year + 1, 4, 1)
 
 
-def _brand_partition_name(brand_id: int) -> str:
-    return f"fact_sales_b{int(brand_id)}"
+DEFAULT_TABLE = "fact_sales"
+DEFAULT_RANGE_COLUMN = "sale_date"
 
 
-def _fy_partition_name(brand_id: int, start_year: int) -> str:
-    return f"{_brand_partition_name(brand_id)}_fy{fy_label(int(start_year)).replace('-', '')}"
+def _brand_partition_name(brand_id: int, table: str = DEFAULT_TABLE) -> str:
+    return f"{table}_b{int(brand_id)}"
+
+
+def _fy_partition_name(brand_id: int, start_year: int, table: str = DEFAULT_TABLE) -> str:
+    suffix = fy_label(int(start_year)).replace("-", "")
+    return f"{_brand_partition_name(brand_id, table)}_fy{suffix}"
 
 
 def _partition_exists(name: str) -> bool:
@@ -45,35 +56,44 @@ def _partition_exists(name: str) -> bool:
         return cursor.fetchone() is not None
 
 
-def ensure_brand_partition(brand_id: int) -> str:
+def ensure_brand_partition(
+    brand_id: int,
+    table: str = DEFAULT_TABLE,
+    range_column: str = DEFAULT_RANGE_COLUMN,
+) -> str:
     """Create the LIST partition for a brand if it doesn't already exist."""
     brand_id = int(brand_id)
-    partition_name = _brand_partition_name(brand_id)
+    partition_name = _brand_partition_name(brand_id, table)
     if _partition_exists(partition_name):
         return partition_name
 
     with connection.cursor() as cursor:
         cursor.execute(
             f"""
-            CREATE TABLE {partition_name} PARTITION OF fact_sales
+            CREATE TABLE {partition_name} PARTITION OF {table}
                 FOR VALUES IN ({brand_id})
-                PARTITION BY RANGE (sale_date)
+                PARTITION BY RANGE ({range_column})
             """
         )
     return partition_name
 
 
-def ensure_financial_year_partition(brand_id: int, start_year: int) -> str:
+def ensure_financial_year_partition(
+    brand_id: int,
+    start_year: int,
+    table: str = DEFAULT_TABLE,
+    range_column: str = DEFAULT_RANGE_COLUMN,
+) -> str:
     """Create the brand partition and its FY sub-partition if either is missing."""
     brand_id = int(brand_id)
     start_year = int(start_year)
-    ensure_brand_partition(brand_id)
+    ensure_brand_partition(brand_id, table, range_column)
 
-    fy_partition = _fy_partition_name(brand_id, start_year)
+    fy_partition = _fy_partition_name(brand_id, start_year, table)
     if _partition_exists(fy_partition):
         return fy_partition
 
-    brand_partition = _brand_partition_name(brand_id)
+    brand_partition = _brand_partition_name(brand_id, table)
     start, end = fy_bounds(start_year)
     with connection.cursor() as cursor:
         cursor.execute(
@@ -85,6 +105,11 @@ def ensure_financial_year_partition(brand_id: int, start_year: int) -> str:
     return fy_partition
 
 
-def ensure_partition_for_date(brand_id: int, sale_date: date) -> str:
+def ensure_partition_for_date(
+    brand_id: int,
+    sale_date: date,
+    table: str = DEFAULT_TABLE,
+    range_column: str = DEFAULT_RANGE_COLUMN,
+) -> str:
     """Convenience: ensure the right partition exists for a given brand+date."""
-    return ensure_financial_year_partition(brand_id, fy_start_year(sale_date))
+    return ensure_financial_year_partition(brand_id, fy_start_year(sale_date), table, range_column)

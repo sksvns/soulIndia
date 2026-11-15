@@ -234,6 +234,66 @@ class DimStore(models.Model):
         return f"{self.brand.brand_code}/{self.store_code}"
 
 
+class PartyType(models.TextChoices):
+    """Which side of a trade a counterparty sits on.
+
+    Kept on one table rather than split into dim_supplier and dim_retailer:
+    the two would be near-identical, and the client's own files call both
+    "PARTY NAME". A single table also leaves the door open to joining the
+    tiers later -- a decision deliberately deferred -- without a migration.
+    """
+
+    SUPPLIER = "supplier", "Supplier (we buy from them)"
+    RETAILER = "retailer", "Retailer (we sell to them)"
+
+
+class DimParty(models.Model):
+    """A trading counterparty: the brand we buy from, or the retailer we
+    sell to.
+
+    Deliberately NOT DimStore. A store is where a consumer buys, which is
+    what the tertiary data measures; fact_sales.store_id is NOT NULL and a
+    supplier is not a store. The retailers here also stay separate from
+    DimStore by decision -- the same shop can appear in both populations
+    under differently-written names, and matching them was judged not worth
+    the risk of wrongly merging two businesses.
+
+    Identity is the name, because it is the only thing every file supplies.
+    Killer's purchase register has no supplier code at all, and Pepe's
+    secondary sheet has no retailer code; only Killer's secondary register
+    carries a GST number. The name is normalised (stripped, upper-cased) on
+    the way in, the same treatment store_name already gets.
+    """
+
+    party_id = models.BigAutoField(primary_key=True)
+    brand = models.ForeignKey(DimBrand, on_delete=models.PROTECT, related_name="parties")
+    party_type = models.CharField(max_length=16, choices=PartyType.choices)
+    party_name = models.CharField(max_length=255)
+    # Everything below is an attribute, never identity -- each is absent
+    # from at least one of the real files.
+    party_code = models.CharField(max_length=64, blank=True, null=True)
+    gst_no = models.CharField(max_length=32, blank=True, null=True)
+    city = models.CharField(max_length=128, blank=True, null=True)
+    extra = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "dim_party"
+        ordering = ["brand", "party_type", "party_name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["brand", "party_type", "party_name"],
+                name="uniq_brand_party_type_name",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["brand", "party_type"], name="dim_party_brand_type_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.brand.brand_code}/{self.party_type}/{self.party_name}"
+
+
 class DimProduct(models.Model):
     product_id = models.BigAutoField(primary_key=True)
     brand = models.ForeignKey(DimBrand, on_delete=models.PROTECT, related_name="products")
