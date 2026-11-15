@@ -5,6 +5,7 @@ from apps.masterdata.models import (
     BrandUploadConfig,
     DimBrand,
     DimCalendar,
+    DimParty,
     DimProduct,
     DimSeason,
     DimStore,
@@ -114,6 +115,67 @@ class FactSales(models.Model):
 
     def __str__(self):
         return f"sale#{self.sale_id} brand={self.brand_id} {self.sale_date}"
+
+
+class FactPurchase(models.Model):
+    """What the brand actually dispatched to Soul India -- the primary tier.
+
+    Partitioned exactly like fact_sales (LIST by brand, then RANGE by date
+    per financial year) and created by hand-written SQL for the same reason:
+    Django's schema editor has no concept of declarative partitioning, so
+    `managed = False` keeps it from ever running DDL here. The composite
+    primary key (brand_id, bill_date, purchase_id) is required because
+    PostgreSQL insists a unique index on a partitioned table includes every
+    partition-key column at every level.
+
+    Differences from fact_sales, each because the document is different:
+
+    - `party` replaces `store`. A supplier is not a shop, and fact_sales'
+      store_id is NOT NULL, so this could never have been the same table.
+    - No `discount_value`. A purchase register records cost, not markdown.
+      `item_rate` is what we paid per unit, `unit_mrp` what it retails at.
+    - `tax_amount` exists, because the client asked for a Tax Amount card
+      and the registers carry IGST/CGST/SGST.
+    - `quantity` is allowed to be zero. The whole point of the variance
+      report is to show that something ordered never arrived, and a sales
+      file's zero-quantity rule would throw exactly those rows away.
+    """
+
+    purchase_id = models.BigAutoField(primary_key=True)
+    brand = models.ForeignKey(DimBrand, on_delete=models.DO_NOTHING, db_column="brand_id")
+    party = models.ForeignKey(DimParty, on_delete=models.DO_NOTHING, db_column="party_id")
+    product = models.ForeignKey(DimProduct, on_delete=models.DO_NOTHING, db_column="product_id")
+    date = models.ForeignKey(DimCalendar, on_delete=models.DO_NOTHING, db_column="date_id")
+    bill_date = models.DateField()
+    season = models.ForeignKey(
+        DimSeason, on_delete=models.DO_NOTHING, db_column="season_id", null=True, blank=True
+    )
+    bill_no = models.CharField(max_length=64)
+    quantity = models.IntegerField()
+    unit_mrp = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    mrp_value = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    item_rate = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    net_value = models.DecimalField(max_digits=14, decimal_places=2)
+    tax_amount = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    is_return = models.BooleanField(default=False)
+    extra = models.JSONField(default=dict, blank=True)
+    batch = models.ForeignKey(
+        UploadBatch,
+        on_delete=models.DO_NOTHING,
+        db_column="upload_batch_id",
+        null=True,
+        blank=True,
+        related_name="purchase_rows",
+    )
+    source_row_no = models.IntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        managed = False
+        db_table = "fact_purchase"
+
+    def __str__(self):
+        return f"purchase#{self.purchase_id} brand={self.brand_id} {self.bill_date}"
 
 
 class DataAlterationAudit(models.Model):

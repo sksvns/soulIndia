@@ -5,7 +5,7 @@ rows during load, zero code changes" (docs/architecture.md, extensibility
 principle), but only for files that are otherwise clean.
 """
 
-from apps.masterdata.models import DimCalendar, DimProduct, DimSeason, DimStore
+from apps.masterdata.models import DimCalendar, DimParty, DimProduct, DimSeason, DimStore
 
 
 def resolve_stores(brand, rows: list[dict]) -> dict[str, int]:
@@ -41,6 +41,73 @@ def resolve_stores(brand, rows: list[dict]) -> dict[str, int]:
             {
                 s.store_code: s.store_id
                 for s in DimStore.objects.filter(brand=brand, store_code__in=missing)
+            }
+        )
+    return existing
+
+
+def normalize_party_name(raw) -> str | None:
+    """Strip and upper-case, the same treatment store_name already gets.
+
+    The real files make this necessary rather than tidy: the same retailer
+    arrives as "BOMBAY FASHION              -MADHUBANI" with whatever padding
+    the export tool emitted that day. Without normalising, one shop becomes
+    several parties and every total splits.
+    """
+    if raw is None:
+        return None
+    name = " ".join(str(raw).split()).upper()
+    return name or None
+
+
+def resolve_parties(brand, party_type: str, rows: list[dict]) -> dict[str, int]:
+    """Resolve-or-create counterparties, keyed by normalised name.
+
+    Name is the key because it is the only thing every real file supplies --
+    Killer's purchase register has no supplier code and Pepe's secondary
+    sheet has no retailer code. Attributes (code, GST, city) are written
+    only when creating, never updated, matching how resolve_products already
+    treats product attributes: whichever file arrives first wins, and a
+    later file does not silently rewrite history.
+
+    Returns {normalised name: party_id}.
+    """
+    names = {n for r in rows if (n := normalize_party_name(r.get("party_name")))}
+    if not names:
+        return {}
+
+    existing = {
+        p.party_name: p.party_id
+        for p in DimParty.objects.filter(brand=brand, party_type=party_type, party_name__in=names)
+    }
+
+    missing = names - existing.keys()
+    if missing:
+        first_row_by_name = {}
+        for row in rows:
+            name = normalize_party_name(row.get("party_name"))
+            if name in missing and name not in first_row_by_name:
+                first_row_by_name[name] = row
+
+        DimParty.objects.bulk_create(
+            [
+                DimParty(
+                    brand=brand,
+                    party_type=party_type,
+                    party_name=name,
+                    party_code=row.get("party_code"),
+                    gst_no=row.get("gst_no"),
+                    city=row.get("city"),
+                )
+                for name, row in first_row_by_name.items()
+            ]
+        )
+        existing.update(
+            {
+                p.party_name: p.party_id
+                for p in DimParty.objects.filter(
+                    brand=brand, party_type=party_type, party_name__in=missing
+                )
             }
         )
     return existing
