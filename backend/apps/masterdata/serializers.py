@@ -16,7 +16,7 @@ class BrandUploadConfigSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = BrandUploadConfig
-        fields = ["brand_code", "product_line", "name"]
+        fields = ["brand_code", "product_line", "document_type", "name"]
 
 
 class BrandGrossEarningRateSerializer(serializers.ModelSerializer):

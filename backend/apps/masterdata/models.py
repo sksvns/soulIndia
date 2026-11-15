@@ -5,6 +5,28 @@ from django.db import models
 DEFAULT_GROSS_EARNING_PCT = Decimal("5.00")
 
 
+class DocumentType(models.TextChoices):
+    """What kind of document a file is, alongside which brand and product
+    line it belongs to.
+
+    Phase 1 only ever ingested one kind -- retailer sell-through -- so the
+    kind was implicit and a config was keyed by (brand, product_line) alone.
+    Phase 2 adds the two tiers above it plus warehouse stock and the orders
+    they are all measured against, and those arrive as separate files with
+    completely different columns. The kind therefore has to be an explicit
+    axis rather than something inferred from the file.
+
+    TERTIARY_SALES is the default so every existing config and batch keeps
+    its current meaning without a data migration.
+    """
+
+    TERTIARY_SALES = "tertiary_sales", "Tertiary sales (retailer to customer)"
+    PRIMARY_PURCHASE = "primary_purchase", "Primary purchase (supplier to us)"
+    SECONDARY_SALES = "secondary_sales", "Secondary sales (us to retailer)"
+    ORDER = "order", "Order placed on the brand"
+    CLOSING_STOCK = "closing_stock", "Closing stock on hand"
+
+
 class SalePeriod(models.TextChoices):
     """The three selling phases the client names. Module level rather
     than nested in BrandSalePeriod so the values are reachable from that
@@ -31,15 +53,24 @@ class DimBrand(models.Model):
 
 
 class BrandUploadConfig(models.Model):
-    """Maps a (brand, product_line)'s source columns to canonical fields.
+    """Maps a (brand, product_line, document_type)'s source columns to
+    canonical fields.
 
     Not versioned over time -- file formats are stable per the client, so
-    each (brand, product_line) has exactly one active config.
+    each (brand, product_line, document_type) has exactly one active config.
+
+    document_type defaults to tertiary sales, which is what every Phase 1
+    config is, so existing rows keep their meaning untouched.
     """
 
     config_id = models.BigAutoField(primary_key=True)
     brand = models.ForeignKey(DimBrand, on_delete=models.PROTECT, related_name="upload_configs")
     product_line = models.CharField(max_length=32)
+    document_type = models.CharField(
+        max_length=24,
+        choices=DocumentType.choices,
+        default=DocumentType.TERTIARY_SALES,
+    )
     name = models.CharField(max_length=128)
     column_map = models.JSONField()
     date_source = models.CharField(max_length=64)
@@ -51,12 +82,13 @@ class BrandUploadConfig(models.Model):
         db_table = "brand_upload_config"
         constraints = [
             models.UniqueConstraint(
-                fields=["brand", "product_line"], name="uniq_brand_product_line_config"
+                fields=["brand", "product_line", "document_type"],
+                name="uniq_brand_product_line_document_config",
             ),
         ]
 
     def __str__(self):
-        return f"{self.brand.brand_code}/{self.product_line}"
+        return f"{self.brand.brand_code}/{self.product_line}/{self.document_type}"
 
 
 class BrandGrossEarningRate(models.Model):

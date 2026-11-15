@@ -8,7 +8,7 @@ from django.utils import timezone
 from apps.ingestion import storage
 from apps.ingestion.backfill import execute_backfill
 from apps.ingestion.models import UploadBatch
-from apps.masterdata.models import BrandUploadConfig, DimBrand
+from apps.masterdata.models import BrandUploadConfig, DimBrand, DocumentType
 
 User = get_user_model()
 
@@ -34,6 +34,12 @@ class Command(BaseCommand):
             help="Existing user this backfill is attributed to (audit trail).",
         )
         parser.add_argument(
+            "--document-type",
+            default=DocumentType.TERTIARY_SALES,
+            choices=DocumentType.values,
+            help="Which kind of file this is (default: tertiary sales).",
+        )
+        parser.add_argument(
             "--csv-out",
             help="Also write the bad-rows CSV to this local path, in addition "
             "to object storage.",
@@ -49,12 +55,18 @@ class Command(BaseCommand):
         except DimBrand.DoesNotExist as exc:
             raise CommandError(f"no active brand '{brand_code}'") from exc
 
+        document_type = options["document_type"]
         try:
             config = BrandUploadConfig.objects.get(
-                brand=brand, product_line=product_line, active=True
+                brand=brand,
+                product_line=product_line,
+                document_type=document_type,
+                active=True,
             )
         except BrandUploadConfig.DoesNotExist as exc:
-            raise CommandError(f"no active upload config for {brand_code}/{product_line}") from exc
+            raise CommandError(
+                f"no active upload config for {brand_code}/{product_line}/{document_type}"
+            ) from exc
 
         try:
             user = User.objects.get(email__iexact=options["user_email"])

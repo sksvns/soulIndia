@@ -1,15 +1,25 @@
 import { apiClient } from './client'
-import type { DeletePreview, DeleteResult, MonthWithData, UploadBatch } from '../types'
+import type {
+  DeletePreview,
+  DeleteResult,
+  DocumentType,
+  MonthWithData,
+  UploadBatch,
+} from '../types'
 
+// documentType omitted means tertiary sales server-side, so an older caller
+// keeps working -- the field is simply not sent.
 export async function uploadFile(
   file: File,
   brandCode: string,
   productLine: string,
+  documentType?: DocumentType,
 ): Promise<UploadBatch> {
   const form = new FormData()
   form.append('file', file)
   form.append('brand_code', brandCode)
   form.append('product_line', productLine)
+  if (documentType) form.append('document_type', documentType)
   const { data } = await apiClient.post<UploadBatch>('/ingestion/uploads/', form)
   return data
 }

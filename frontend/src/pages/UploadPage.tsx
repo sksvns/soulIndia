@@ -16,7 +16,15 @@ import { fetchUploadConfigs } from '../api/masterdata'
 import { downloadErrorReport } from '../api/ingestion'
 import { useAuth } from '../auth/AuthContext'
 import { useOperations } from '../operations/OperationsContext'
-import type { UploadConfig, UploadStatus } from '../types'
+import type { DocumentType, UploadConfig, UploadStatus } from '../types'
+
+const DOCUMENT_TYPE_LABEL: Record<DocumentType, string> = {
+  tertiary_sales: 'Tertiary sales (retailer to customer)',
+  primary_purchase: 'Primary purchase (supplier to us)',
+  secondary_sales: 'Secondary sales (us to retailer)',
+  order: 'Order placed on the brand',
+  closing_stock: 'Closing stock on hand',
+}
 
 const STATUS_COLOR: Record<UploadStatus, string> = {
   received: 'blue',
@@ -47,6 +55,7 @@ export function UploadPage() {
   const [configs, setConfigs] = useState<UploadConfig[]>([])
   const [brandCode, setBrandCode] = useState<string | undefined>(undefined)
   const [productLine, setProductLine] = useState<string | undefined>(undefined)
+  const [documentType, setDocumentType] = useState<DocumentType | undefined>(undefined)
   const [file, setFile] = useState<File | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
@@ -57,15 +66,33 @@ export function UploadPage() {
   const brandOptions = [...new Map(configs.map((c) => [c.brand_code, c.brand_code])).keys()].map(
     (code) => ({ label: code, value: code }),
   )
-  const productLineOptions = configs
-    .filter((c) => c.brand_code === brandCode)
-    .map((c) => ({ label: c.product_line, value: c.product_line }))
+  // One brand can now have several product lines and, within each, several
+  // kinds of file. De-duped because the config list has one row per
+  // (brand, product_line, document_type).
+  const productLineOptions = [
+    ...new Map(
+      configs.filter((c) => c.brand_code === brandCode).map((c) => [c.product_line, c]),
+    ).keys(),
+  ].map((line) => ({ label: line, value: line }))
+
+  const documentTypeOptions = configs
+    .filter((c) => c.brand_code === brandCode && c.product_line === productLine)
+    .map((c) => ({ label: DOCUMENT_TYPE_LABEL[c.document_type], value: c.document_type }))
+
+  // Shown only when there is a genuine choice. Every brand has exactly one
+  // kind of file today, so the page keeps its two dropdowns until a second
+  // config exists -- no control that does nothing.
+  const needsDocumentType = documentTypeOptions.length > 1
+  const effectiveDocumentType = needsDocumentType
+    ? documentType
+    : documentTypeOptions[0]?.value
 
   const handleSubmit = async () => {
     if (!file || !brandCode || !productLine) return
+    if (needsDocumentType && !documentType) return
     setSubmitError(null)
     try {
-      await startUpload(file, brandCode, productLine)
+      await startUpload(file, brandCode, productLine, effectiveDocumentType)
     } catch (err) {
       const detail = isAxiosError(err) ? err.response?.data?.detail : undefined
       setSubmitError(detail || 'Upload failed to start -- check the file and try again.')
@@ -109,11 +136,25 @@ export function UploadPage() {
               style={{ width: 200 }}
               placeholder="Product line"
               value={productLine}
-              onChange={setProductLine}
+              onChange={(v) => {
+                setProductLine(v)
+                setDocumentType(undefined)
+              }}
               disabled={!brandCode}
               options={productLineOptions}
             />
           </div>
+          {needsDocumentType && (
+            <div data-testid="document-type-select">
+              <Select
+                style={{ width: 280 }}
+                placeholder="What kind of file"
+                value={documentType}
+                onChange={setDocumentType}
+                options={documentTypeOptions}
+              />
+            </div>
+          )}
         </Space>
 
         <AntUpload.Dragger
@@ -132,7 +173,7 @@ export function UploadPage() {
         <Button
           type="primary"
           icon={<UploadOutlined />}
-          disabled={!file || !brandCode || !productLine}
+          disabled={!file || !brandCode || !productLine || (needsDocumentType && !documentType)}
           loading={uploading}
           onClick={handleSubmit}
         >

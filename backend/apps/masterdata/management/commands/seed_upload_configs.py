@@ -3,7 +3,7 @@ from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
 
-from apps.masterdata.models import BrandUploadConfig, DimBrand
+from apps.masterdata.models import BrandUploadConfig, DimBrand, DocumentType
 
 SEED_DATA_DIR = Path(__file__).resolve().parent.parent.parent / "seed_data"
 CONFIG_FILES = [
@@ -48,11 +48,16 @@ class Command(BaseCommand):
             if "sheet_name" in data:
                 validation_rules["sheet_name"] = data["sheet_name"]
 
+            # Defaults to tertiary sales so every Phase 1 config file keeps
+            # its meaning without needing the key added to each one.
+            document_type = data.get("document_type", DocumentType.TERTIARY_SALES)
+
             _config, created = BrandUploadConfig.objects.update_or_create(
                 brand=brand,
                 product_line=data["product_line"],
+                document_type=document_type,
                 defaults={
-                    "name": f"{brand_code} {data['product_line']}",
+                    "name": f"{brand_code} {data['product_line']} {document_type}",
                     "column_map": data["column_map"],
                     "date_source": data["date_source"],
                     "validation_rules": validation_rules,
@@ -60,4 +65,4 @@ class Command(BaseCommand):
                 },
             )
             verb = "created" if created else "updated"
-            self.stdout.write(f"{brand_code}/{data['product_line']}: {verb}")
+            self.stdout.write(f"{brand_code}/{data['product_line']}/{document_type}: {verb}")
