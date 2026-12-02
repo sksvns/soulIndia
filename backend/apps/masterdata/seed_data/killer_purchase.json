@@ -1,0 +1,46 @@
+{
+  "brand_code": "KILLER",
+  "product_line": "menswear",
+  "document_type": "primary_purchase",
+  "date_source": "BILL DATE",
+  "source_file_reference": "15-OCT TO 30-OCT PURCHASE.xlsx (received 2026-10-31)",
+  "sheet_name": "Report",
+  "column_map": {
+    "bill_date": {"source": ["BILL DATE"], "cast": "excel_serial_date"},
+    "bill_no": {"source": ["BILL NO."], "cast": "str"},
+    "party_name": {"source": ["PARTY NAME"], "cast": "str"},
+    "company_name": {"source": ["COMPANY NAME"], "cast": "str"},
+    "category": {"source": ["GROUP1.GRP1"], "cast": "str"},
+    "barcode": {"source": ["ADDLTIONAL ITEM CODE"], "cast": "barcode"},
+    "article_code": {"source": ["ITEM CODE"], "cast": "str"},
+    "size": {"source": ["PACK / SIZE"], "cast": "str"},
+    "color": {"source": ["SHADE NAME"], "cast": "str"},
+    "quantity": {"source": ["TOTAL QUANTITY"], "cast": "int"},
+    "tax_amount": {"source": ["IGST"], "cast": "decimal"},
+    "item_rate": {"source": ["RATE"], "cast": "decimal"},
+    "unit_mrp": {"source": ["MRP"], "cast": "decimal"},
+    "net_value": {"source": ["NET AMOUNT"], "cast": "decimal"}
+  },
+  "extra_source_columns": ["SNO.", "VOUCHER NO.", "GROUP18.GRP1", "GROUP25.GRP1", "ITEM NAME", "TAX-(%)", "GROSS AMOUNT"],
+  "validation_rules": {
+    "required_canonical_fields": ["bill_date", "bill_no", "party_name", "company_name", "barcode", "quantity", "net_value"],
+    "header_row": 2,
+    "skip_row_when_blank": ["barcode", "party_name"],
+    "brand_from": {
+      "field": "company_name",
+      "values": {"KILLER": "KILLER", "JUNIOR KILLER": "JUNIOR_KILLER"}
+    },
+    "derived_fields": {
+      "mrp_value": {"reason": "The register gives MRP per unit and no line total. Verified: MRP is constant for all 1,084 EANs, and quantity x RATE equals GROSS AMOUNT on all 1,100 lines, so both are per-unit. mrp_value = MRP x quantity (apps.ingestion.derivations.mrp_value_from_unit_mrp_and_quantity)."}
+    },
+    "notes": [
+      "Header is on the third row (header_row 2): the export opens with a blank row and a 'PURCHASE REGISTER CROSS TAB From ... to ...' banner.",
+      "One trailing grand-total row carries the summed quantity (22,005) with no EAN and no party; skip_row_when_blank drops it. Loading it would double every total.",
+      "The register is filtered by goods-receipt date (VOUCHER NO. encodes it, e.g. PU-2026-10-15-1), but bill_date is the supplier's invoice date: 806 of 1,100 lines in the 15-30 Oct file carry a September bill date. Re-uploads replace by bill, not month -- see ADR-0007.",
+      "Multi-brand: KILLER (921 lines) and JUNIOR KILLER (179) in one file. brand_from routes each row; any other COMPANY NAME is an error on the row.",
+      "NET AMOUNT is authoritative. On 13 of 1,100 lines GROSS AMOUNT + IGST differs from NET AMOUNT by Rs 0.14-0.47 -- exactly one line per bill, i.e. the ERP rounding each bill to the rupee. Not validated.",
+      "Known source-data error, loaded as supplied: articles 3351 and 3344 carry MRP 501 against a cost RATE of 1259.52 on 8 lines. The MRP is almost certainly mistyped in the ERP; mrp_value for those lines is understated. Raised with the client.",
+      "Tax is IGST only in this file (inter-state supply). If an intra-state purchase register arrives with CGST/SGST, tax_amount will need both mapped."
+    ]
+  }
+}

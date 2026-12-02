@@ -63,6 +63,21 @@ def unit_mrp_from_mrp_and_quantity(row: dict) -> Decimal | None:
     return abs(mrp_value / quantity)
 
 
+def mrp_value_from_unit_mrp_and_quantity(row: dict) -> Decimal | None:
+    """The inverse of the Kraus case. ERP billing registers give MRP per
+    unit and a quantity, but no line-total MRP, and the client's Purchase
+    card asks for an MRP Amount. Verified on Killer's purchase register
+    before deriving it: MRP is constant for every one of its 1,084 EANs, and
+    quantity x RATE reproduces GROSS AMOUNT on all 1,100 lines, so MRP and
+    RATE are both per-unit figures. The sign follows quantity, so a return
+    line gets a negative MRP value like the rest of its money."""
+    unit_mrp = row.get("unit_mrp")
+    quantity = row.get("quantity")
+    if unit_mrp is None or quantity is None:
+        return None
+    return (unit_mrp * quantity).quantize(Decimal("0.01"))
+
+
 def apply_store_identity_overrides(canonical_row: dict, validation_rules: dict) -> dict:
     """Corrects store_code/store_name for brands whose export swaps which
     raw column holds the true, durable per-store code between files.
@@ -121,6 +136,9 @@ def apply_derived_fields(canonical_row: dict, validation_rules: dict) -> dict:
 
         if field_name == "unit_mrp":
             canonical_row[field_name] = unit_mrp_from_mrp_and_quantity(canonical_row)
+            continue
+        if field_name == "mrp_value":
+            canonical_row[field_name] = mrp_value_from_unit_mrp_and_quantity(canonical_row)
             continue
 
         source_field = spec.get("derived_from", "").lower()

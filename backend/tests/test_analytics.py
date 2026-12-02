@@ -40,7 +40,7 @@ def killer_brand_and_config(seed_calendar):
     call_command("seed_brands", stdout=StringIO())
     call_command("seed_upload_configs", stdout=StringIO())
     brand = DimBrand.objects.get(brand_code="KILLER")
-    config = BrandUploadConfig.objects.get(brand=brand)
+    config = BrandUploadConfig.objects.get(document_type="tertiary_sales", brand=brand)
     return brand, config
 
 
@@ -71,7 +71,7 @@ def loaded_killer_and_pepe_data(loaded_killer_data, killer_brand_and_config, dat
     from apps.ingestion.models import UploadBatch
 
     pepe = DimBrand.objects.get(brand_code="PEPE")
-    pepe_config = BrandUploadConfig.objects.get(brand=pepe)
+    pepe_config = BrandUploadConfig.objects.get(document_type="tertiary_sales", brand=pepe)
     batch = UploadBatch.objects.create(
         brand=pepe,
         config=pepe_config,
@@ -387,7 +387,7 @@ def loaded_killer_and_pepe_same_store_name(loaded_killer_data, data_inserter_use
     from apps.ingestion.models import UploadBatch
 
     pepe = DimBrand.objects.get(brand_code="PEPE")
-    pepe_config = BrandUploadConfig.objects.get(brand=pepe)
+    pepe_config = BrandUploadConfig.objects.get(document_type="tertiary_sales", brand=pepe)
     same_name_row = {
         **PEPE_GOOD_ROWS[0],
         "Store Name": "AADARSH ENTERPRISES - DUMRAO",
@@ -1162,7 +1162,7 @@ def loaded_gender_trend_data(seed_calendar, data_inserter_user):
     call_command("seed_brands", stdout=StringIO())
     call_command("seed_upload_configs", stdout=StringIO())
     brand = DimBrand.objects.get(brand_code="PEPE")
-    config = BrandUploadConfig.objects.get(brand=brand)
+    config = BrandUploadConfig.objects.get(document_type="tertiary_sales", brand=brand)
 
     rows = [
         {**PEPE_GOOD_ROWS[0], "GENDER": "MENS"},  # STOCKNo 8905875293118

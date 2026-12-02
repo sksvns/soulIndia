@@ -27,7 +27,7 @@ def kraus(seed_calendar):
     call_command("seed_brands", stdout=StringIO())
     call_command("seed_upload_configs", stdout=StringIO())
     brand = DimBrand.objects.get(brand_code="KRAUS")
-    return brand, BrandUploadConfig.objects.get(brand=brand)
+    return brand, BrandUploadConfig.objects.get(document_type="tertiary_sales", brand=brand)
 
 
 def _upload(brand, config, user, rows, name):

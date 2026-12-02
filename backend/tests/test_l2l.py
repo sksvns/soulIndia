@@ -20,7 +20,7 @@ def killer_brand_and_config(seed_calendar):
     call_command("seed_brands", stdout=StringIO())
     call_command("seed_upload_configs", stdout=StringIO())
     brand = DimBrand.objects.get(brand_code="KILLER")
-    return brand, BrandUploadConfig.objects.get(brand=brand)
+    return brand, BrandUploadConfig.objects.get(document_type="tertiary_sales", brand=brand)
 
 
 @pytest.fixture

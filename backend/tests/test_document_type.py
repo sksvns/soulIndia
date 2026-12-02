@@ -42,43 +42,42 @@ def _file():
 
 
 def _purchase_config(brand):
-    return BrandUploadConfig.objects.create(
-        brand=brand,
-        product_line="menswear",
-        document_type=DocumentType.PRIMARY_PURCHASE,
-        name="KILLER menswear purchase",
-        column_map={},
-        date_source="BILL DATE",
+    """Killer's purchase register is now a seeded config, so the second
+    document type these tests need already exists."""
+    return BrandUploadConfig.objects.get(
+        brand=brand, product_line="menswear", document_type=DocumentType.PRIMARY_PURCHASE
     )
 
 
 @pytest.mark.django_db
-def test_seeded_configs_are_tertiary_sales(seeded):
+def test_phase_1_seed_files_land_as_tertiary_sales(seeded):
     """Every Phase 1 config file omits document_type, and must land as
-    tertiary sales rather than blank."""
-    configs = BrandUploadConfig.objects.all()
+    tertiary sales rather than blank. Phase 2 configs name theirs."""
+    by_type = {}
+    for config in BrandUploadConfig.objects.all():
+        by_type.setdefault(config.document_type, []).append(config.brand.brand_code)
 
-    assert configs.count() == 5
-    assert {c.document_type for c in configs} == {DocumentType.TERTIARY_SALES}
+    assert sorted(by_type[DocumentType.TERTIARY_SALES]) == [
+        "JUNIOR_KILLER",
+        "KILLER",
+        "KRAUS",
+        "PEPE",
+        "PEPE_KIDS",
+    ]
+    assert by_type[DocumentType.PRIMARY_PURCHASE] == ["KILLER"]
 
 
 @pytest.mark.django_db
 def test_one_brand_can_hold_configs_for_several_document_types(seeded):
     """The whole point of the axis: a purchase register and a sell-through
     file for the same brand and product line are different documents."""
-    existing = BrandUploadConfig.objects.get(brand=seeded, product_line="menswear")
-
-    BrandUploadConfig.objects.create(
-        brand=seeded,
-        product_line="menswear",
-        document_type=DocumentType.PRIMARY_PURCHASE,
-        name="KILLER menswear purchase",
-        column_map={},
-        date_source="BILL DATE",
+    types = set(
+        BrandUploadConfig.objects.filter(brand=seeded, product_line="menswear").values_list(
+            "document_type", flat=True
+        )
     )
 
-    assert BrandUploadConfig.objects.filter(brand=seeded, product_line="menswear").count() == 2
-    assert existing.document_type == DocumentType.TERTIARY_SALES
+    assert types == {DocumentType.TERTIARY_SALES, DocumentType.PRIMARY_PURCHASE}
 
 
 @pytest.mark.django_db

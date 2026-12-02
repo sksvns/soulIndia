@@ -73,7 +73,7 @@ def test_pepe_pipeline_accepts_a_sheet1_extract_end_to_end():
     call_command("seed_brands", stdout=StringIO())
     call_command("seed_upload_configs", stdout=StringIO())
     brand = DimBrand.objects.get(brand_code="PEPE")
-    config = BrandUploadConfig.objects.get(brand=brand)
+    config = BrandUploadConfig.objects.get(document_type="tertiary_sales", brand=brand)
     workbook = build_workbook(PEPE_HEADERS, PEPE_GOOD_ROWS, sheet_name="Sheet1")
 
     result = run_pipeline(brand, config, workbook, "pepe_sheet1_extract.xlsx")
