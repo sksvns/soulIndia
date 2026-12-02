@@ -23,7 +23,7 @@ def killer_brand_and_config(seed_calendar):
     call_command("seed_brands", stdout=StringIO())
     call_command("seed_upload_configs", stdout=StringIO())
     brand = DimBrand.objects.get(brand_code="KILLER")
-    config = BrandUploadConfig.objects.get(brand=brand)
+    config = BrandUploadConfig.objects.get(document_type="tertiary_sales", brand=brand)
     return brand, config
 
 
@@ -55,7 +55,7 @@ def loaded_gender_trend_data(seed_calendar, data_inserter_user):
     call_command("seed_brands", stdout=StringIO())
     call_command("seed_upload_configs", stdout=StringIO())
     brand = DimBrand.objects.get(brand_code="PEPE")
-    config = BrandUploadConfig.objects.get(brand=brand)
+    config = BrandUploadConfig.objects.get(document_type="tertiary_sales", brand=brand)
 
     rows = [
         {**PEPE_GOOD_ROWS[0], "GENDER": "MENS"},

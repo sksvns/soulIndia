@@ -20,7 +20,7 @@ def pepe_kids_brand_and_config(db):
     call_command("seed_brands", stdout=StringIO())
     call_command("seed_upload_configs", stdout=StringIO())
     brand = DimBrand.objects.get(brand_code="PEPE_KIDS")
-    config = BrandUploadConfig.objects.get(brand=brand)
+    config = BrandUploadConfig.objects.get(document_type="tertiary_sales", brand=brand)
     return brand, config
 
 
@@ -78,7 +78,7 @@ def test_pepe_kids_and_pepe_menswear_store_codes_dont_collide(pepe_kids_brand_an
 
     call_command("seed_brands", stdout=StringIO())
     pepe_brand = DimBrand.objects.get(brand_code="PEPE")
-    pepe_config = BrandUploadConfig.objects.get(brand=pepe_brand)
+    pepe_config = BrandUploadConfig.objects.get(document_type="tertiary_sales", brand=pepe_brand)
     menswear_workbook = pepe_workbook(PEPE_GOOD_ROWS)
     run_pipeline(pepe_brand, pepe_config, menswear_workbook, "pepe_dsr.xlsx")
 

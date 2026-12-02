@@ -165,7 +165,11 @@ def execute_backfill(batch: UploadBatch) -> BackfillResult:
     # sections for these tiers read live and are cached per brand.
     if spec is None:
         refresh_all()
-    analytics_cache.bust(batch.brand_id)
+    # Every brand the file actually touched, not just the one picked at
+    # upload -- a Killer register also changes Junior Killer's numbers, and
+    # busting only Killer would leave Junior Killer's dashboard stale.
+    for brand_id in {r.get("brand_id") or batch.brand_id for r in result.valid_rows}:
+        analytics_cache.bust(brand_id)
 
     # LOADED (not a new status) -- row_count/error_count together tell the
     # whole story: this is the same "batch" the regular API's serializer

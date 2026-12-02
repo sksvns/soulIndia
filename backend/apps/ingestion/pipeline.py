@@ -16,6 +16,8 @@ no true streaming reader for Excel formats (only CSV supports chunksize).
 
 from dataclasses import dataclass, field
 
+from apps.masterdata.models import DimBrand
+
 from . import dimension_resolver, parsing, row_mapper
 from .column_resolver import resolve_columns
 from .derivations import apply_derived_fields, apply_store_identity_overrides
@@ -41,6 +43,44 @@ class ParsedRows:
     skipped: int = 0
 
 
+def _brand_lookup(validation_rules: dict) -> tuple[dict | None, dict]:
+    """Which brand each row belongs to, for files that carry several.
+
+    Killer's ERP registers mix Killer (921 purchase lines) and Junior Killer
+    (179) in one export, so the brand picked at upload cannot be the brand of
+    every row. `brand_from` names the column to read and the exact values it
+    may hold; a value outside that list is an error on the row, never
+    quietly filed under the upload's brand. Resolved once per file, not per
+    row.
+    """
+    brand_from = validation_rules.get("brand_from")
+    if not brand_from:
+        return None, {}
+    values = brand_from["values"]
+    ids = dict(
+        DimBrand.objects.filter(brand_code__in=set(values.values())).values_list(
+            "brand_code", "brand_id"
+        )
+    )
+    return brand_from, {_brand_key(raw): ids[code] for raw, code in values.items() if code in ids}
+
+
+def _brand_key(raw) -> str | None:
+    return " ".join(str(raw).split()).upper() if raw not in (None, "") else None
+
+
+def _assign_row_brand(canonical, coercion_errors, brand_from, brand_ids_by_value) -> None:
+    field_name = brand_from["field"]
+    raw = canonical.get(field_name)
+    brand_id = brand_ids_by_value.get(_brand_key(raw))
+    if brand_id:
+        canonical["brand_id"] = brand_id
+    else:
+        coercion_errors[field_name] = (
+            f"{raw!r} is not one of the brands this file is configured to carry"
+        )
+
+
 def parse_map_validate(brand, config, fileobj, filename: str) -> ParsedRows:
     """Phase A only: parse -> map -> coerce -> validate, with no DB writes
     and no all-or-nothing gate. Shared by run_pipeline (which gates Phase B
@@ -64,6 +104,7 @@ def parse_map_validate(brand, config, fileobj, filename: str) -> ParsedRows:
     # its EAN still reaches validation and the error report rather than
     # vanishing silently.
     skip_when_blank = config.validation_rules.get("skip_row_when_blank", [])
+    brand_from, brand_ids_by_value = _brand_lookup(config.validation_rules)
     mapped, unmapped = resolve_columns(headers, config.column_map)
 
     derived_fields = config.validation_rules.get("derived_fields", {})
@@ -92,6 +133,8 @@ def parse_map_validate(brand, config, fileobj, filename: str) -> ParsedRows:
                 skipped += 1
                 continue
             canonical["_row_no"] = chunk_start + offset + 1  # 1-indexed data row, excl. header
+            if brand_from:
+                _assign_row_brand(canonical, coercion_errors, brand_from, brand_ids_by_value)
             canonical["_coercion_errors"] = coercion_errors
             canonical["extra"] = extra
             canonical = apply_derived_fields(canonical, config.validation_rules)

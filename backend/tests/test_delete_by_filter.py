@@ -23,7 +23,7 @@ def killer_brand_and_config(seed_calendar):
     call_command("seed_brands", stdout=StringIO())
     call_command("seed_upload_configs", stdout=StringIO())
     brand = DimBrand.objects.get(brand_code="KILLER")
-    config = BrandUploadConfig.objects.get(brand=brand)
+    config = BrandUploadConfig.objects.get(document_type="tertiary_sales", brand=brand)
     return brand, config
 
 
@@ -91,7 +91,7 @@ def test_delete_by_filter_does_not_touch_a_different_brand(
     _load(brand, config, super_admin_user, KILLER_GOOD_ROWS)
 
     jk_brand = DimBrand.objects.get(brand_code="JUNIOR_KILLER")
-    jk_config = BrandUploadConfig.objects.get(brand=jk_brand)
+    jk_config = BrandUploadConfig.objects.get(document_type="tertiary_sales", brand=jk_brand)
     jk_result = run_pipeline(
         jk_brand, jk_config, junior_killer_workbook(JUNIOR_KILLER_GOOD_ROWS), "jk.xlsx"
     )
