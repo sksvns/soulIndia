@@ -172,14 +172,14 @@ def resolve_seasons(rows: list[dict]) -> dict[str, int]:
     return existing
 
 
-def resolve_calendar_dates(rows: list[dict]) -> dict:
+def resolve_calendar_dates(rows: list[dict], date_field: str = "sale_date") -> dict:
     """dim_calendar is seeded once (Day 2, a wide fixed range) and never
     auto-extended here -- a sale_date outside that range means either a
     seeding gap that needs a deliberate fix, or a genuine data error (e.g. a
     garbled year), and either way should fail loudly rather than silently
     growing the calendar from whatever a file happens to contain.
     """
-    dates = {r["sale_date"] for r in rows if r.get("sale_date")}
+    dates = {r[date_field] for r in rows if r.get(date_field)}
     if not dates:
         return {}
 
@@ -188,7 +188,7 @@ def resolve_calendar_dates(rows: list[dict]) -> dict:
     if missing:
         example = sorted(missing)[0]
         raise ValueError(
-            f"{len(missing)} sale date(s) have no dim_calendar row (e.g. {example}); "
+            f"{len(missing)} {date_field} value(s) have no dim_calendar row (e.g. {example}); "
             f"re-run seed_calendar with a wider --start/--end range"
         )
     return found
