@@ -13,6 +13,7 @@ CONFIG_FILES = [
     "kraus_womenswear.json",
     "pepe_kids_kids.json",
     "killer_purchase.json",
+    "killer_secondary.json",
 ]
 
 

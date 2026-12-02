@@ -29,7 +29,7 @@ from django.utils import timezone
 
 from apps.analytics import cache as analytics_cache
 from apps.analytics.materialized_views import refresh_all
-from apps.masterdata.models import DimBrand
+from apps.masterdata.models import DimBrand, DocumentType
 
 from . import dimension_resolver, storage
 from .dimension_resolver import normalize_party_name
@@ -65,7 +65,8 @@ def run_backfill_pipeline(brand, config, fileobj, filename: str) -> BackfillResu
                 row["store_id"] = store_ids[row["store_code"]]
                 row["product_id"] = product_ids[row["barcode"]]
         else:
-            _resolve_register_dimensions(brand, spec, valid_rows)
+            for document_type, rows in route_register_rows(config, valid_rows).items():
+                _resolve_register_dimensions(brand, spec_for(document_type), rows)
 
     return BackfillResult(
         valid_rows=valid_rows,
@@ -73,6 +74,66 @@ def run_backfill_pipeline(brand, config, fileobj, filename: str) -> BackfillResu
         total_rows=len(parsed.canonical_rows),
         skipped=parsed.skipped,
     )
+
+
+# Fields whose sign flips when a line is re-read from the other side of the
+# trade. Per-unit prices (unit_mrp, item_rate) are prices, not movements, and
+# stay positive.
+_MOVEMENT_FIELDS = ("quantity", "net_value", "mrp_value", "tax_amount", "tax_1", "tax_2", "tax_3")
+
+
+def route_register_rows(config, rows: list[dict]) -> dict[str, list[dict]]:
+    """Which fact table each line of a register belongs in.
+
+    Normally all of them go to the config's own table. The exception is a
+    sales register that also records goods sent back to the brand: Killer's
+    "SALE & PURCHASE RETURN" export carries bill R-16, 555 lines and 676
+    units addressed to Kewal Kiran, alongside its sales to retailers. That
+    is a purchase return -- primary-tier movement -- and counting it as a
+    sale to a retailer called Kewal Kiran would inflate secondary sales.
+
+    Such lines are routed to fact_purchase and negated. The sales register
+    counts goods leaving Soul India as positive; the purchase table counts
+    goods arriving as positive, and Pepe's purchase sheet already records
+    its returns as negative. Flipping the sign puts both brands on one
+    convention. Matching is on the party, which is what makes a line a
+    purchase return; the client's own description ("negative means purchase
+    return") does not fit his file -- the negative lines there are retailers
+    returning goods, on GSR bills, and they stay in this table.
+
+    Each row is tagged with _document_type so the loader knows its table.
+    """
+    rule = config.validation_rules.get("supplier_returns") or {}
+    needles = [n.upper() for n in rule.get("party_contains", [])]
+    routed: dict[str, list[dict]] = {}
+    for row in rows:
+        name = normalize_party_name(row.get("party_name")) or ""
+        if needles and any(n in name for n in needles):
+            for field in _MOVEMENT_FIELDS:
+                if row.get(field) is not None:
+                    row[field] = -row[field]
+            row["is_return"] = True
+            row["route"] = "purchase_return_from_sales_register"
+            document_type = DocumentType.PRIMARY_PURCHASE
+        else:
+            document_type = config.document_type
+        row["_document_type"] = document_type
+        routed.setdefault(document_type, []).append(row)
+    return routed
+
+
+def _load_registers(batch, rows: list[dict]) -> list[dict]:
+    """Load each routed group into its own table, as one unit: a file whose
+    purchase returns loaded but whose sales did not would be worse than a
+    file that did not load at all."""
+    by_type: dict[str, list[dict]] = {}
+    for row in rows:
+        by_type.setdefault(row["_document_type"], []).append(row)
+    slices: list[dict] = []
+    with transaction.atomic():
+        for document_type, group in by_type.items():
+            slices.extend(load_register_batch(batch, group, spec_for(document_type)))
+    return slices
 
 
 def _resolve_register_dimensions(brand, spec, rows: list[dict]) -> None:
@@ -141,7 +202,7 @@ def execute_backfill(batch: UploadBatch) -> BackfillResult:
         if spec is None:
             slices = load_batch(batch, result.valid_rows)
         else:
-            slices = load_register_batch(batch, result.valid_rows, spec)
+            slices = _load_registers(batch, result.valid_rows)
     except DataAlterationNotPermitted as exc:
         batch.status = UploadBatch.Status.FAILED
         batch.failure_reason = str(exc)

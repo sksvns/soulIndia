@@ -1,0 +1,57 @@
+{
+  "brand_code": "KILLER",
+  "product_line": "menswear",
+  "document_type": "secondary_sales",
+  "date_source": "BILL DATE",
+  "source_file_reference": "15-OCT TO 30-OCT SALE & PURCHASE RETURN.xlsx (received 2026-10-31)",
+  "sheet_name": "Report",
+  "column_map": {
+    "bill_date": {"source": ["BILL DATE"], "cast": "excel_serial_date"},
+    "bill_no": {"source": ["BILL NO."], "cast": "str"},
+    "party_name": {"source": ["PARTY NAME"], "cast": "str"},
+    "city": {"source": ["CITY NAME"], "cast": "str"},
+    "gst_no": {"source": ["GST NO."], "cast": "str"},
+    "company_name": {"source": ["COMPANY NAME"], "cast": "str"},
+    "barcode": {"source": ["EAN CODE"], "cast": "barcode"},
+    "article_code": {"source": ["ITEM CODE"], "cast": "str"},
+    "size": {"source": ["PACK / SIZE"], "cast": "str"},
+    "color": {"source": ["SHADE NAME"], "cast": "str"},
+    "category": {"source": ["GROUP1.GRP1"], "cast": "str"},
+    "season": {"source": ["GROUP9.GRP1"], "cast": "str"},
+    "fit": {"source": ["GROUP-10"], "cast": "str"},
+    "quantity": {"source": ["SALE QUANTITY"], "cast": "int"},
+    "unit_mrp": {"source": ["M.R.P."], "cast": "decimal"},
+    "item_rate": {"source": ["RATE/UNIT"], "cast": "decimal"},
+    "net_value": {"source": ["NET AMOUNT"], "cast": "decimal"},
+    "tax_1": {"source": ["TAX-1(RS)"], "cast": "decimal"},
+    "tax_2": {"source": ["TAX-2(RS)"], "cast": "decimal"},
+    "tax_3": {"source": ["TAX-3(RS)"], "cast": "decimal"}
+  },
+  "extra_source_columns": ["SNO.", "BRANCH CODE", "BRANCH NAME", "GROUP NAME", "ITEM NAME", "PACKING", "LOT NUMBER", "GROUP4.GRP1", "GROSS AMOUNT", "GODOWN NAME", "HSN CODE", "TAX-1(%)", "TAX-3(%)"],
+  "validation_rules": {
+    "required_canonical_fields": ["bill_date", "bill_no", "party_name", "company_name", "barcode", "quantity", "net_value"],
+    "header_row": 2,
+    "skip_row_when_blank": ["barcode", "party_name"],
+    "brand_from": {
+      "field": "company_name",
+      "values": {"KILLER": "KILLER", "JUNIOR KILLER": "JUNIOR_KILLER"}
+    },
+    "supplier_returns": {"party_contains": ["KEWAL KIRAN"]},
+    "derived_fields": {
+      "mrp_value": {"reason": "M.R.P. is per unit: constant for all 2,895 EANs, and quantity x RATE/UNIT equals GROSS AMOUNT on all 16,805 lines."},
+      "tax_amount": {
+        "components": ["tax_1", "tax_2", "tax_3"],
+        "reason": "Tax is split across columns: TAX-1 on retailer lines, TAX-3 on every line, TAX-2 never. Mapping them to one field keeps only the first non-blank, i.e. half the tax on most lines; they are summed instead."
+      }
+    },
+    "notes": [
+      "Header on the third row (header_row 2), below a blank row and an 'ITEMCODEWISE SALE REGISTER' banner.",
+      "422 rows carry no EAN and no party -- 420 'BILL NO. WISE TOTALS', a 'BRANCH WISE TOTALS' and 'GRAND TOTALS' -- and are skipped as report furniture. With them the file sums to 99,432 units; without them 24,858.",
+      "Four kinds of document, cleanly separated by bill prefix: GST (Killer sales to retailers, 354 bills), JKL (Junior Killer sales, 46), GSR (sales returns from retailers, 19 bills, all negative), and R (one bill, R-16: goods returned to Kewal Kiran, 555 lines, 676 units, recorded POSITIVE).",
+      "The client described negative lines as purchase returns. The file does not bear that out: every negative line is a retailer return on a GSR bill. The purchase return is R-16, routed by supplier_returns to fact_purchase and negated to match Pepe's convention of negative purchase returns.",
+      "NET AMOUNT is authoritative. GROSS + taxes differs from NET on exactly one line per bill (385 bills), by up to Rs 0.50 -- the ERP rounding each bill to the rupee.",
+      "Season is supplied per line in GROUP9.GRP1 (AW26 on 15,570 of 16,805 lines, 25 other values incl. CORE and DISCONTD.CORE), trusted as supplied.",
+      "Retailers are kept separate from the tertiary data's stores by decision. 172 distinct party names share 151 GST numbers, which is worth knowing if the tiers are ever joined."
+    ]
+  }
+}
