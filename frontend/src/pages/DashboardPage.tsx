@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Card, Statistic, Spin, Empty, Alert, theme } from 'antd'
 import ReactECharts from 'echarts-for-react'
 import { fetchDashboardSummary } from '../api/analytics'
 import { useFilters } from '../filters/FilterContext'
 import { CacheStatus } from '../components/CacheStatus'
+import { PurchaseSection } from '../components/PurchaseSection'
+import { SectionTitle } from '../components/SectionTitle'
+import { useDashboardSection } from '../hooks/useDashboardSection'
 import { DashboardFilterBar } from '../components/DashboardFilterBar'
 import { formatINR, formatNumber } from '../utils/format'
 import type { DashboardBreakdownRow, DashboardSummary, Filters } from '../types'
@@ -114,11 +117,17 @@ export function DashboardPage() {
   const { brands, brandsLoading } = useFilters()
   const [brand, setBrand] = useState<string | undefined>(undefined)
   const [filters, setFilters] = useState<Filters>({})
-  const [summary, setSummary] = useState<DashboardSummary | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [refreshing, setRefreshing] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const requestId = useRef(0)
+  const fetcher = useCallback(
+    (refresh: boolean) => fetchDashboardSummary(brand, filters, refresh),
+    [brand, filters],
+  )
+  const {
+    data: summary,
+    loading,
+    refreshing,
+    error,
+    reload,
+  } = useDashboardSection(fetcher, 'Could not load the dashboard for this selection.')
 
   const setFilter = <K extends keyof Filters>(key: K, value: Filters[K]) => {
     setFilters((prev) => {
@@ -137,34 +146,16 @@ export function DashboardPage() {
     setFilters({})
   }
 
-  const load = useCallback(
-    (refresh: boolean) => {
-      const id = ++requestId.current
-      const setBusy = refresh ? setRefreshing : setLoading
-      setBusy(true)
-      setError(null)
-      fetchDashboardSummary(brand, filters, refresh)
-        .then((data) => {
-          if (id === requestId.current) setSummary(data)
-        })
-        .catch(() => {
-          if (id === requestId.current) {
-            setError('Could not load the dashboard for this selection.')
-          }
-        })
-        .finally(() => {
-          if (id === requestId.current) setBusy(false)
-        })
-    },
-    [brand, filters],
-  )
-
-  useEffect(() => {
-    load(false)
-  }, [load])
-
   return (
     <>
+      {/* One section per tier, in the order goods move (client doc:
+          Purchase, Sales, then the existing sell-through). Each has its
+          own filters: tiers are kept separate, so a selection in one does
+          not carry into another. */}
+      <SectionTitle>Purchases · brand to Soul India</SectionTitle>
+      <PurchaseSection brands={brands} brandsLoading={brandsLoading} />
+
+      <SectionTitle>Sell-through · retailer to consumer</SectionTitle>
       <DashboardFilterBar
         brands={brands}
         brandsLoading={brandsLoading}
@@ -249,7 +240,7 @@ export function DashboardPage() {
                     cacheHit={summary.cache_hit}
                     cachedAt={summary.cached_at}
                     refreshing={refreshing}
-                    onRefresh={() => load(true)}
+                    onRefresh={() => reload(true)}
                   />
                 }
               >
