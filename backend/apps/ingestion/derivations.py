@@ -78,6 +78,24 @@ def mrp_value_from_unit_mrp_and_quantity(row: dict) -> Decimal | None:
     return (unit_mrp * quantity).quantize(Decimal("0.01"))
 
 
+def tax_amount_from_components(row: dict, components: list[str]) -> Decimal | None:
+    """Total tax on a line whose register splits it across columns.
+
+    Killer's sales register carries TAX-1 on retailer lines, TAX-3 on every
+    line, and TAX-2 on none -- an intra-state line pays two halves, an inter-
+    state one pays one. The mapper takes the first non-blank source for a
+    field, so mapping all three to tax_amount would silently keep only one
+    half on most lines. Summing whatever is present is right for both.
+    Verified on the real file: GROSS + the three taxes equals NET on every
+    line except one per bill, where the ERP rounds the bill to the rupee.
+    """
+    values = [row.get(c) for c in components]
+    present = [v for v in values if v is not None]
+    if not present:
+        return None
+    return sum(present, Decimal("0"))
+
+
 def apply_store_identity_overrides(canonical_row: dict, validation_rules: dict) -> dict:
     """Corrects store_code/store_name for brands whose export swaps which
     raw column holds the true, durable per-store code between files.
@@ -139,6 +157,11 @@ def apply_derived_fields(canonical_row: dict, validation_rules: dict) -> dict:
             continue
         if field_name == "mrp_value":
             canonical_row[field_name] = mrp_value_from_unit_mrp_and_quantity(canonical_row)
+            continue
+        if field_name == "tax_amount":
+            canonical_row[field_name] = tax_amount_from_components(
+                canonical_row, spec.get("components", [])
+            )
             continue
 
         source_field = spec.get("derived_from", "").lower()

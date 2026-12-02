@@ -65,6 +65,7 @@ def test_phase_1_seed_files_land_as_tertiary_sales(seeded):
         "PEPE_KIDS",
     ]
     assert by_type[DocumentType.PRIMARY_PURCHASE] == ["KILLER"]
+    assert by_type[DocumentType.SECONDARY_SALES] == ["KILLER"]
 
 
 @pytest.mark.django_db
@@ -77,7 +78,11 @@ def test_one_brand_can_hold_configs_for_several_document_types(seeded):
         )
     )
 
-    assert types == {DocumentType.TERTIARY_SALES, DocumentType.PRIMARY_PURCHASE}
+    assert types == {
+        DocumentType.TERTIARY_SALES,
+        DocumentType.PRIMARY_PURCHASE,
+        DocumentType.SECONDARY_SALES,
+    }
 
 
 @pytest.mark.django_db

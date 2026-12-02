@@ -1,5 +1,5 @@
-"""Idempotent load of ERP billing registers -- purchases now, secondary sales
-next -- per ADR-0007.
+"""Idempotent load of ERP billing registers -- purchases and secondary
+sales -- per ADR-0007.
 
 The correction unit is the bill: for every (brand, party, bill_no) present
 in a batch, delete the rows already loaded for that exact bill, then insert
@@ -57,7 +57,18 @@ REGISTER_SPECS = {
         table="fact_purchase",
         party_type=PartyType.SUPPLIER,
     ),
+    DocumentType.SECONDARY_SALES: RegisterSpec(
+        document_type=DocumentType.SECONDARY_SALES,
+        table="fact_secondary",
+        party_type=PartyType.RETAILER,
+    ),
 }
+
+# Canonical fields with no column of their own that are still worth keeping
+# on the line. Mapped fields are otherwise consumed -- only UNmapped source
+# columns reach `extra` -- so without this the individual tax components
+# would be summed into tax_amount and then lost.
+EXTRA_CANONICAL_FIELDS = ("tax_1", "tax_2", "tax_3", "company_name", "route")
 
 COLUMNS = [
     "brand_id",
@@ -131,10 +142,19 @@ def _staging_row(row: dict, default_brand_id: int, batch_id: int, date_ids, seas
         row["net_value"],
         row.get("tax_amount"),
         bool(row.get("is_return")),
-        Jsonb(dict(row.get("extra") or {})),
+        Jsonb(_extra(row)),
         batch_id,
         row.get("_row_no"),
     ]
+
+
+def _extra(row: dict) -> dict:
+    extra = dict(row.get("extra") or {})
+    for field in EXTRA_CANONICAL_FIELDS:
+        value = row.get(field)
+        if value not in (None, ""):
+            extra[field] = str(value)
+    return extra
 
 
 def _create_staging_sql(name: str) -> str:
@@ -225,6 +245,6 @@ def load_register_batch(batch, rows: list[dict], spec: RegisterSpec) -> list[dic
         key = (_row_brand_id(row, default_brand_id), row["party_id"], row["bill_no"])
         counts[key] = counts.get(key, 0) + 1
     return [
-        {"brand_id": b, "party_id": p, "bill_no": n, "row_count": c}
+        {"table": spec.table, "brand_id": b, "party_id": p, "bill_no": n, "row_count": c}
         for (b, p, n), c in sorted(counts.items(), key=lambda kv: (kv[0][0], kv[0][1], kv[0][2]))
     ]

@@ -178,6 +178,57 @@ class FactPurchase(models.Model):
         return f"purchase#{self.purchase_id} brand={self.brand_id} {self.bill_date}"
 
 
+class FactSecondary(models.Model):
+    """What Soul India dispatched to retailers -- the secondary tier.
+
+    Column-for-column the same as FactPurchase, partitioned and created by
+    hand-written SQL the same way, so the register loader treats the two as
+    one shape with a different table. `party` is a retailer here, kept
+    separate from DimStore by decision (see dim_party).
+
+    Sales returns from retailers live here as negative lines. Purchase
+    returns to the brand do NOT, even when they arrive in this file: they
+    are primary-tier movement and are routed to fact_purchase, negated, so
+    both brands follow one sign convention (see apps.ingestion.backfill).
+    """
+
+    secondary_id = models.BigAutoField(primary_key=True)
+    brand = models.ForeignKey(DimBrand, on_delete=models.DO_NOTHING, db_column="brand_id")
+    party = models.ForeignKey(DimParty, on_delete=models.DO_NOTHING, db_column="party_id")
+    product = models.ForeignKey(DimProduct, on_delete=models.DO_NOTHING, db_column="product_id")
+    date = models.ForeignKey(DimCalendar, on_delete=models.DO_NOTHING, db_column="date_id")
+    bill_date = models.DateField()
+    season = models.ForeignKey(
+        DimSeason, on_delete=models.DO_NOTHING, db_column="season_id", null=True, blank=True
+    )
+    bill_no = models.CharField(max_length=64)
+    quantity = models.IntegerField()
+    unit_mrp = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    mrp_value = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    item_rate = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    net_value = models.DecimalField(max_digits=14, decimal_places=2)
+    tax_amount = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    is_return = models.BooleanField(default=False)
+    extra = models.JSONField(default=dict, blank=True)
+    batch = models.ForeignKey(
+        UploadBatch,
+        on_delete=models.DO_NOTHING,
+        db_column="upload_batch_id",
+        null=True,
+        blank=True,
+        related_name="secondary_rows",
+    )
+    source_row_no = models.IntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        managed = False
+        db_table = "fact_secondary"
+
+    def __str__(self):
+        return f"secondary#{self.secondary_id} brand={self.brand_id} {self.bill_date}"
+
+
 class DataAlterationAudit(models.Model):
     """Every attempt to replace, roll back, or filter-delete already-loaded
     sales data -- allowed or blocked. `ingestion.alter_existing_data` is the
