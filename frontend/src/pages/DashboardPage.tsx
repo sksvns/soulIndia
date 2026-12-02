@@ -4,7 +4,7 @@ import ReactECharts from 'echarts-for-react'
 import { fetchDashboardSummary } from '../api/analytics'
 import { useFilters } from '../filters/FilterContext'
 import { CacheStatus } from '../components/CacheStatus'
-import { PurchaseSection } from '../components/PurchaseSection'
+import { PurchaseSection, SalesSection } from '../components/RegisterSection'
 import { SectionTitle } from '../components/SectionTitle'
 import { useDashboardSection } from '../hooks/useDashboardSection'
 import { DashboardFilterBar } from '../components/DashboardFilterBar'
@@ -154,6 +154,9 @@ export function DashboardPage() {
           not carry into another. */}
       <SectionTitle>Purchases · brand to Soul India</SectionTitle>
       <PurchaseSection brands={brands} brandsLoading={brandsLoading} />
+
+      <SectionTitle>Sales · Soul India to retailer</SectionTitle>
+      <SalesSection brands={brands} brandsLoading={brandsLoading} />
 
       <SectionTitle>Sell-through · retailer to consumer</SectionTitle>
       <DashboardFilterBar

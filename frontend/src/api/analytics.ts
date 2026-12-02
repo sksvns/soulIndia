@@ -413,3 +413,25 @@ export async function fetchPurchaseFilterOptions(
   )
   return data
 }
+
+// The Dashboard's Sales section -- same shape as Purchase, over the
+// secondary register.
+export async function fetchSalesSummary(
+  brandCode: string | undefined,
+  filters: RegisterFilters,
+  refresh = false,
+): Promise<RegisterSummary> {
+  const { data } = await apiClient.get<RegisterSummary>('/analytics/sales/', {
+    params: { brand_code: brandCode, ...filters, refresh: refresh || undefined },
+  })
+  return data
+}
+
+export async function fetchSalesFilterOptions(
+  brandCode: string | undefined,
+): Promise<RegisterFilterOptions> {
+  const { data } = await apiClient.get<RegisterFilterOptions>('/analytics/sales/filter-options/', {
+    params: { brand_code: brandCode },
+  })
+  return data
+}

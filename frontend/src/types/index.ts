@@ -538,6 +538,8 @@ export interface RegisterFilters {
   month?: number
   season?: string
   category?: string
+  // Sales only: the retailer's normalised name.
+  party?: string
   date_from?: string
   date_to?: string
 }
@@ -546,6 +548,7 @@ export interface RegisterFilterOptions {
   financial_years: string[]
   seasons: string[]
   categories: string[]
+  parties: string[]
   date_min: string | null
   date_max: string | null
 }

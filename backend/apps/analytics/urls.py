@@ -70,4 +70,10 @@ urlpatterns = [
         views.PurchaseFilterOptionsView.as_view(),
         name="analytics-purchases-filter-options",
     ),
+    path("sales/", views.SalesSummaryView.as_view(), name="analytics-sales"),
+    path(
+        "sales/filter-options/",
+        views.SalesFilterOptionsView.as_view(),
+        name="analytics-sales-filter-options",
+    ),
 ]

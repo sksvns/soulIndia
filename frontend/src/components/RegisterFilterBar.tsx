@@ -23,6 +23,7 @@ const EMPTY_OPTIONS: RegisterFilterOptions = {
   financial_years: [],
   seasons: [],
   categories: [],
+  parties: [],
   date_min: null,
   date_max: null,
 }
@@ -39,6 +40,9 @@ interface RegisterFilterBarProps {
   // "Bill date" on Purchase, "Sale date" on Sales -- the client's own
   // names for the same column.
   dateLabel: string
+  // Shown only when given: the Sales section filters by retailer, the
+  // Purchase section has nothing to filter by (one supplier per brand).
+  partyLabel?: string
 }
 
 // Filter bar for a register section of the Dashboard. Fully controlled,
@@ -54,6 +58,7 @@ export function RegisterFilterBar({
   onClear,
   fetchOptions,
   dateLabel,
+  partyLabel,
 }: RegisterFilterBarProps) {
   const [options, setOptions] = useState<RegisterFilterOptions>(EMPTY_OPTIONS)
   const [optionsLoading, setOptionsLoading] = useState(false)
@@ -90,6 +95,19 @@ export function RegisterFilterBar({
         onChange={onBrandChange}
         options={brands.map((b) => ({ label: b.brand_name, value: b.brand_code }))}
       />
+      {partyLabel && (
+        <Select
+          style={{ width: 260 }}
+          placeholder={partyLabel}
+          allowClear
+          showSearch
+          optionFilterProp="label"
+          loading={optionsLoading}
+          value={filters.party}
+          onChange={(v) => onFilterChange('party', v)}
+          options={options.parties.map((name) => ({ label: name, value: name }))}
+        />
+      )}
       <Select
         style={{ width: 120 }}
         placeholder="Year"

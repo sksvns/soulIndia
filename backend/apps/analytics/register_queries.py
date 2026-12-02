@@ -1,5 +1,6 @@
-"""Dashboard reads over the ERP registers -- fact_purchase now, and
-fact_secondary for the Sales section, which has the same columns.
+"""Dashboard reads over the ERP registers -- fact_purchase for the
+Purchase section, fact_secondary for the Sales section. The two tables
+have the same columns, so one query serves both.
 
 Kept out of queries.py: that module is the materialized-view read path
 for sell-through, and none of its views covers the registers. These
@@ -49,6 +50,7 @@ def _from_sql(table: str) -> str:
         FROM {table} f
         JOIN dim_calendar c ON c.date_id = f.date_id
         JOIN dim_product p ON p.product_id = f.product_id
+        JOIN dim_party pt ON pt.party_id = f.party_id
         LEFT JOIN product_season ps ON ps.product_id = f.product_id
         LEFT JOIN dim_season s ON s.season_id = COALESCE(f.season_id, ps.season_id)
         WHERE f.brand_id = ANY(%(brand_ids)s) {{where}}
@@ -72,6 +74,12 @@ def _where(filters: dict) -> tuple[str, dict]:
     if filters.get("category"):
         conditions.append("p.category = %(category)s")
         params["category"] = filters["category"]
+    if filters.get("party"):
+        # By name, not id: each brand holds its own row for the same
+        # retailer, and "all brands" must combine them -- the same reason
+        # the sell-through store filter matches store_name.
+        conditions.append("pt.party_name = %(party)s")
+        params["party"] = filters["party"]
     if filters.get("date_from"):
         conditions.append("f.bill_date >= %(date_from)s")
         params["date_from"] = filters["date_from"]
@@ -134,6 +142,7 @@ def register_filter_options(table_key: str, brand_ids: list[int]) -> dict:
         "financial_years": distinct("c.financial_year"),
         "seasons": distinct("s.season_code"),
         "categories": distinct("p.category"),
+        "parties": distinct("pt.party_name"),
         "date_min": first.isoformat() if isinstance(first, date) else None,
         "date_max": last.isoformat() if isinstance(last, date) else None,
     }
