@@ -35,6 +35,10 @@ class PipelineResult:
 class ParsedRows:
     canonical_rows: list[dict]
     errors: list[IngestionError]
+    # Report-furniture rows dropped before validation (see
+    # skip_row_when_blank in parse_map_validate). Counted, not discarded
+    # silently, so a reconciliation can account for every source row.
+    skipped: int = 0
 
 
 def parse_map_validate(brand, config, fileobj, filename: str) -> ParsedRows:
@@ -45,7 +49,21 @@ def parse_map_validate(brand, config, fileobj, filename: str) -> ParsedRows:
     upload actually uses today, see this module's docstring).
     """
     sheet_name = config.validation_rules.get("sheet_name")
-    headers, raw_rows = parsing.read_source_file(fileobj, filename, sheet_name=sheet_name)
+    header_row = int(config.validation_rules.get("header_row", 0))
+    headers, raw_rows = parsing.read_source_file(
+        fileobj, filename, sheet_name=sheet_name, header_row=header_row
+    )
+    # Report furniture: subtotal and grand-total rows the ERP export
+    # interleaves with the real lines. Measured on Killer's registers: 420
+    # "BILL NO. WISE TOTALS" rows plus a branch total and a grand total in
+    # the sales register, and a grand total in the purchase register. They
+    # carry quantities, so loading them double-counts -- the purchase file
+    # sums to 44,010 units with its grand total and 22,005 without, the
+    # sales file 99,432 against a true 24,858. A row is furniture when
+    # EVERY listed field is blank, so a genuine line that is missing only
+    # its EAN still reaches validation and the error report rather than
+    # vanishing silently.
+    skip_when_blank = config.validation_rules.get("skip_row_when_blank", [])
     mapped, unmapped = resolve_columns(headers, config.column_map)
 
     derived_fields = config.validation_rules.get("derived_fields", {})
@@ -62,6 +80,7 @@ def parse_map_validate(brand, config, fileobj, filename: str) -> ParsedRows:
 
     canonical_rows: list[dict] = []
     all_errors: list[IngestionError] = []
+    skipped = 0
 
     for chunk_start in range(0, len(raw_rows), CHUNK_SIZE):
         chunk_canonical = []
@@ -69,6 +88,9 @@ def parse_map_validate(brand, config, fileobj, filename: str) -> ParsedRows:
             canonical, extra, coercion_errors = row_mapper.build_canonical_row(
                 raw_row, mapped, unmapped, config.column_map
             )
+            if skip_when_blank and all(canonical.get(f) in (None, "") for f in skip_when_blank):
+                skipped += 1
+                continue
             canonical["_row_no"] = chunk_start + offset + 1  # 1-indexed data row, excl. header
             canonical["_coercion_errors"] = coercion_errors
             canonical["extra"] = extra
@@ -85,11 +107,16 @@ def parse_map_validate(brand, config, fileobj, filename: str) -> ParsedRows:
             chunk_canonical.append(canonical)
 
         all_errors.extend(
-            validate_rows(chunk_canonical, config.column_map, config.validation_rules)
+            validate_rows(
+                chunk_canonical,
+                config.column_map,
+                config.validation_rules,
+                document_type=config.document_type,
+            )
         )
         canonical_rows.extend(chunk_canonical)
 
-    return ParsedRows(canonical_rows=canonical_rows, errors=all_errors)
+    return ParsedRows(canonical_rows=canonical_rows, errors=all_errors, skipped=skipped)
 
 
 def run_pipeline(brand, config, fileobj, filename: str) -> PipelineResult:

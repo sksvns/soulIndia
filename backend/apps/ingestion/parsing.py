@@ -24,7 +24,7 @@ ENGINE_BY_EXTENSION = {
 
 
 def read_source_file(
-    fileobj, filename: str, sheet_name: str | None = None
+    fileobj, filename: str, sheet_name: str | None = None, header_row: int = 0
 ) -> tuple[list[str], list[dict]]:
     """sheet_name picks a specific sheet out of a multi-sheet workbook (both
     real Killer and Pepe files are multi-sheet, with the transactional data
@@ -38,11 +38,20 @@ def read_source_file(
     convention being renamed to match. Downstream required-column
     validation still catches a genuinely wrong sheet (missing required
     fields fails cleanly), so this fallback can't silently load garbage --
-    it just stops a format's rename from being a hard blocker on its own."""
+    it just stops a format's rename from being a hard blocker on its own.
+
+    header_row is the 0-indexed row holding the column names. Phase 1's
+    sell-through files all start with their header, so it defaults to 0.
+    The ERP registers do not: Killer's purchase and sales registers open
+    with a blank row and a title banner ("PURCHASE REGISTER CROSS TAB From
+    15/10/2026 to 30/10/2026") before the real header on row 2, and the
+    OVD order sheet puts its header on row 1. Read with the default, the
+    banner becomes the column names and every required column is "missing".
+    """
     extension = "." + filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
 
     if extension == ".csv":
-        df = pd.read_csv(fileobj, dtype=object)
+        df = pd.read_csv(fileobj, dtype=object, header=header_row)
     elif extension in ENGINE_BY_EXTENSION:
         engine = ENGINE_BY_EXTENSION[extension]
         workbook = pd.ExcelFile(fileobj, engine=engine)
@@ -56,7 +65,7 @@ def read_source_file(
             resolved_sheet = 0
         else:
             resolved_sheet = sheet_name if sheet_name else 0
-        df = workbook.parse(sheet_name=resolved_sheet, dtype=object)
+        df = workbook.parse(sheet_name=resolved_sheet, dtype=object, header=header_row)
     else:
         raise ValueError(f"unsupported file extension: {extension!r}")
 

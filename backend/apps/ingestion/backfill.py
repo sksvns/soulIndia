@@ -29,12 +29,15 @@ from django.utils import timezone
 
 from apps.analytics import cache as analytics_cache
 from apps.analytics.materialized_views import refresh_all
+from apps.masterdata.models import DimBrand
 
 from . import dimension_resolver, storage
+from .dimension_resolver import normalize_party_name
 from .error_report import build_error_report_csv
 from .loader import DataAlterationNotPermitted, load_batch
 from .models import UploadBatch
 from .pipeline import parse_map_validate
+from .register_loader import load_register_batch, spec_for
 from .validation import IngestionError
 
 logger = logging.getLogger(__name__)
@@ -45,6 +48,7 @@ class BackfillResult:
     valid_rows: list[dict]
     errors: list[IngestionError]
     total_rows: int
+    skipped: int = 0
 
 
 def run_backfill_pipeline(brand, config, fileobj, filename: str) -> BackfillResult:
@@ -53,17 +57,44 @@ def run_backfill_pipeline(brand, config, fileobj, filename: str) -> BackfillResu
     valid_rows = [row for row in parsed.canonical_rows if row["_row_no"] not in bad_row_nos]
 
     if valid_rows:
-        store_ids = dimension_resolver.resolve_stores(brand, valid_rows)
-        product_ids = dimension_resolver.resolve_products(brand, valid_rows)
-        for row in valid_rows:
-            row["store_id"] = store_ids[row["store_code"]]
-            row["product_id"] = product_ids[row["barcode"]]
+        spec = spec_for(config.document_type)
+        if spec is None:
+            store_ids = dimension_resolver.resolve_stores(brand, valid_rows)
+            product_ids = dimension_resolver.resolve_products(brand, valid_rows)
+            for row in valid_rows:
+                row["store_id"] = store_ids[row["store_code"]]
+                row["product_id"] = product_ids[row["barcode"]]
+        else:
+            _resolve_register_dimensions(brand, spec, valid_rows)
 
     return BackfillResult(
         valid_rows=valid_rows,
         errors=parsed.errors,
         total_rows=len(parsed.canonical_rows),
+        skipped=parsed.skipped,
     )
+
+
+def _resolve_register_dimensions(brand, spec, rows: list[dict]) -> None:
+    """Parties and products for a register, resolved per brand.
+
+    Parties and products are both brand-scoped, and a register can carry
+    several brands at once. A row's own brand_id wins; rows without one
+    belong to the upload's brand.
+    """
+    by_brand: dict[int, list[dict]] = {}
+    for row in rows:
+        by_brand.setdefault(row.get("brand_id") or brand.brand_id, []).append(row)
+
+    brands = {b.brand_id: b for b in DimBrand.objects.filter(brand_id__in=by_brand)}
+    for brand_id, brand_rows in by_brand.items():
+        row_brand = brands[brand_id]
+        party_ids = dimension_resolver.resolve_parties(row_brand, spec.party_type, brand_rows)
+        product_ids = dimension_resolver.resolve_products(row_brand, brand_rows)
+        for row in brand_rows:
+            row["brand_id"] = brand_id
+            row["party_id"] = party_ids[normalize_party_name(row["party_name"])]
+            row["product_id"] = product_ids[row["barcode"]]
 
 
 def execute_backfill(batch: UploadBatch) -> BackfillResult:
@@ -105,8 +136,12 @@ def execute_backfill(batch: UploadBatch) -> BackfillResult:
         batch.save(update_fields=["status", "error_count", "error_report_key", "finished_at"])
         return result
 
+    spec = spec_for(batch.config.document_type)
     try:
-        slices = load_batch(batch, result.valid_rows)
+        if spec is None:
+            slices = load_batch(batch, result.valid_rows)
+        else:
+            slices = load_register_batch(batch, result.valid_rows, spec)
     except DataAlterationNotPermitted as exc:
         batch.status = UploadBatch.Status.FAILED
         batch.failure_reason = str(exc)
@@ -124,7 +159,12 @@ def execute_backfill(batch: UploadBatch) -> BackfillResult:
         )
         return result
 
-    refresh_all()
+    # The materialized views are all built over fact_sales; a register load
+    # changes none of them, and refreshing all five concurrently is the
+    # slowest step of a load. The cache is still busted, since the Dashboard
+    # sections for these tiers read live and are cached per brand.
+    if spec is None:
+        refresh_all()
     analytics_cache.bust(batch.brand_id)
 
     # LOADED (not a new status) -- row_count/error_count together tell the
