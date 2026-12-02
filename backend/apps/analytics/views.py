@@ -1,3 +1,5 @@
+from datetime import date
+
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -9,7 +11,7 @@ from rest_framework.views import APIView
 from apps.masterdata.models import AttributeRegistry, DimBrand
 from apps.masterdata.sale_periods import configured_sale_periods, configured_seasons
 
-from . import cache, queries
+from . import cache, queries, register_queries
 from .queries import METRIC_COLUMNS, TREND_DIMENSIONS
 
 # Query param name -> whether comma-separated values mean a multi-select
@@ -1006,3 +1008,97 @@ class CategoryTrendView(APIView):
                 "cached_at": cached_at,
             }
         )
+
+
+# The Purchase and Sales sections' own filters (client doc: "Filter by
+# brand, Month, Season, Category, Bill Date"). Separate from
+# FILTER_PARAM_NAMES because these sections read the registers, not the
+# sell-through views, and each section's filters stand alone.
+REGISTER_FILTER_PARAMS = [
+    OPTIONAL_BRAND_CODE_PARAM,
+    OpenApiParameter("financial_year", str, description="e.g. 26-27, by bill date"),
+    OpenApiParameter("month", int, description="1-12, month of the bill date"),
+    OpenApiParameter("season", str, description="e.g. AW26, CORE"),
+    OpenApiParameter("category", str),
+    OpenApiParameter("date_from", str, description="bill date, YYYY-MM-DD, inclusive"),
+    OpenApiParameter("date_to", str, description="bill date, YYYY-MM-DD, inclusive"),
+]
+
+
+def _parse_register_filters(request) -> tuple[dict, Response | None]:
+    filters = {}
+    for name in ("financial_year", "season", "category"):
+        raw = request.query_params.get(name)
+        if raw:
+            filters[name] = raw.strip()
+    raw_month = request.query_params.get("month")
+    if raw_month:
+        try:
+            filters["month"] = int(raw_month)
+        except ValueError:
+            return {}, Response(
+                {"detail": "month must be 1-12"}, status=status.HTTP_400_BAD_REQUEST
+            )
+    for name in ("date_from", "date_to"):
+        raw = request.query_params.get(name)
+        if raw:
+            try:
+                filters[name] = date.fromisoformat(raw)
+            except ValueError:
+                return {}, Response(
+                    {"detail": f"{name} must be a date, YYYY-MM-DD"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+    if (
+        filters.get("date_from")
+        and filters.get("date_to")
+        and filters["date_from"] > filters["date_to"]
+    ):
+        return {}, Response(
+            {"detail": "date_from is after date_to"}, status=status.HTTP_400_BAD_REQUEST
+        )
+    return filters, None
+
+
+class PurchaseSummaryView(APIView):
+    """The Dashboard's Purchase section: QTY PURCHASED, BILLED AMOUNT, MRP
+    AMOUNT and TAX AMOUNT, with returns to the supplier reported beside
+    them rather than netted in. brand_code is optional, as on the rest of
+    the Dashboard."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(parameters=[*REGISTER_FILTER_PARAMS, REFRESH_PARAM])
+    def get(self, request):
+        brand_ids, brand_code = _resolve_optional_brand_ids(request)
+        filters, error = _parse_register_filters(request)
+        if error:
+            return error
+        compute = lambda: register_queries.register_summary(  # noqa: E731
+            "purchase", brand_ids, filters
+        )
+        if brand_code:
+            data, cache_hit, cached_at = cache.get_or_compute(
+                brand_ids[0],
+                "purchase_summary",
+                filters,
+                compute,
+                force_refresh=_force_refresh(request),
+            )
+        else:
+            # All brands combined is computed fresh, for the same reason
+            # as DashboardSummaryView: no single brand's upload knows to
+            # bust a combined entry.
+            data, cache_hit, cached_at = compute(), False, timezone.now().isoformat()
+        return Response(
+            {**data, "brand_code": brand_code, "cache_hit": cache_hit, "cached_at": cached_at}
+        )
+
+
+class PurchaseFilterOptionsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(parameters=[OPTIONAL_BRAND_CODE_PARAM])
+    def get(self, request):
+        brand_ids, _ = _resolve_optional_brand_ids(request)
+        return Response(register_queries.register_filter_options("purchase", brand_ids))

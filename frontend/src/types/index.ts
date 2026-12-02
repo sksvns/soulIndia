@@ -511,3 +511,41 @@ export interface SalePeriod {
   start_date: string
   end_date: string
 }
+
+// The Dashboard's register sections (Purchase now, Sales next) -- read
+// straight from the ERP registers, not the sell-through views. Returns
+// come back apart from the movement they reverse and signed as stored,
+// i.e. negative.
+export interface RegisterTotals {
+  quantity: number
+  net_value: number
+  mrp_value: number
+  tax_amount: number
+}
+
+export interface RegisterSummary {
+  total: RegisterTotals
+  returns: RegisterTotals
+  brand_code: string | null
+  cache_hit: boolean
+  cached_at: string
+}
+
+// Each register section's own filters. date_from/date_to are the bill
+// date, YYYY-MM-DD, inclusive.
+export interface RegisterFilters {
+  financial_year?: string
+  month?: number
+  season?: string
+  category?: string
+  date_from?: string
+  date_to?: string
+}
+
+export interface RegisterFilterOptions {
+  financial_years: string[]
+  seasons: string[]
+  categories: string[]
+  date_min: string | null
+  date_max: string | null
+}

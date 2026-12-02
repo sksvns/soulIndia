@@ -1,0 +1,139 @@
+"""Dashboard reads over the ERP registers -- fact_purchase now, and
+fact_secondary for the Sales section, which has the same columns.
+
+Kept out of queries.py: that module is the materialized-view read path
+for sell-through, and none of its views covers the registers. These
+tables are small (tens of thousands of lines a year, ADR-0007), so they
+are queried directly and need no view of their own.
+
+Season. The purchase register has no season column; the sales register
+does (GROUP9.GRP1). A line's season is therefore its own when it has one,
+otherwise the season its EAN carries in the sales register. Measured on
+Killer's Oct files, that covers 21,443 of 22,005 purchased units, and no
+EAN appears under two seasons. This is a product attribute, not a join
+on retailers, so it does not cut across the decision to keep each tier's
+parties separate. It is resolved here, at read time, rather than written
+onto the purchase rows at load time, so it does not matter which register
+was uploaded first.
+"""
+
+from datetime import date
+
+from django.db import connection
+
+# Allowlist: the table name is interpolated, so it must never come from
+# the request.
+REGISTER_TABLES = {"purchase": "fact_purchase", "secondary": "fact_secondary"}
+
+_MEASURES = """
+    COALESCE(SUM(f.quantity), 0) AS quantity,
+    COALESCE(SUM(f.net_value), 0) AS net_value,
+    COALESCE(SUM(f.mrp_value), 0) AS mrp_value,
+    COALESCE(SUM(f.tax_amount), 0) AS tax_amount
+"""
+
+_EMPTY_TOTALS = {"quantity": 0, "net_value": 0, "mrp_value": 0, "tax_amount": 0}
+
+
+def _from_sql(table: str) -> str:
+    """The fact table with everything a filter or an option list can
+    touch. The season fallback is described in the module docstring."""
+    return f"""
+        WITH product_season AS (
+            SELECT product_id, MIN(season_id) AS season_id
+            FROM fact_secondary
+            WHERE brand_id = ANY(%(brand_ids)s) AND season_id IS NOT NULL
+            GROUP BY product_id
+        )
+        SELECT {{select}}
+        FROM {table} f
+        JOIN dim_calendar c ON c.date_id = f.date_id
+        JOIN dim_product p ON p.product_id = f.product_id
+        LEFT JOIN product_season ps ON ps.product_id = f.product_id
+        LEFT JOIN dim_season s ON s.season_id = COALESCE(f.season_id, ps.season_id)
+        WHERE f.brand_id = ANY(%(brand_ids)s) {{where}}
+        {{tail}}
+    """
+
+
+def _where(filters: dict) -> tuple[str, dict]:
+    """Every filter the register sections accept. Unlike build_where,
+    nothing is dropped silently: views.py only ever passes these keys."""
+    conditions, params = [], {}
+    if filters.get("financial_year"):
+        conditions.append("c.financial_year = %(financial_year)s")
+        params["financial_year"] = filters["financial_year"]
+    if filters.get("month"):
+        conditions.append("c.month_no = %(month_no)s")
+        params["month_no"] = filters["month"]
+    if filters.get("season"):
+        conditions.append("s.season_code = %(season)s")
+        params["season"] = filters["season"]
+    if filters.get("category"):
+        conditions.append("p.category = %(category)s")
+        params["category"] = filters["category"]
+    if filters.get("date_from"):
+        conditions.append("f.bill_date >= %(date_from)s")
+        params["date_from"] = filters["date_from"]
+    if filters.get("date_to"):
+        conditions.append("f.bill_date <= %(date_to)s")
+        params["date_to"] = filters["date_to"]
+    return "".join(f" AND {c}" for c in conditions), params
+
+
+def register_summary(table_key: str, brand_ids: list[int], filters: dict) -> dict:
+    """Card totals for one register section.
+
+    Returns are reported apart from the movement they reverse, not netted
+    into it. A purchase return arrives in a different file from the
+    purchase (Killer's comes in the sales register), so netting would
+    make QTY PURCHASED disagree with the purchase register the client
+    compares it against. Return figures are signed as stored: negative.
+    """
+    sql = _from_sql(REGISTER_TABLES[table_key])
+    where, params = _where(filters)
+    with connection.cursor() as cursor:
+        cursor.execute(
+            sql.format(
+                select=f"f.is_return, {_MEASURES}", where=where, tail="GROUP BY f.is_return"
+            ),
+            {"brand_ids": brand_ids, **params},
+        )
+        columns = [col[0] for col in cursor.description]
+        by_kind = {row[0]: dict(zip(columns[1:], row[1:])) for row in cursor.fetchall()}
+    return {
+        "total": by_kind.get(False, dict(_EMPTY_TOTALS)),
+        "returns": by_kind.get(True, dict(_EMPTY_TOTALS)),
+    }
+
+
+def register_filter_options(table_key: str, brand_ids: list[int]) -> dict:
+    """Values actually present, so no dropdown offers an option with
+    nothing behind it -- the same rule as the sell-through dashboard."""
+    sql = _from_sql(REGISTER_TABLES[table_key])
+    params = {"brand_ids": brand_ids}
+
+    def distinct(column: str) -> list:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                sql.format(
+                    select=f"DISTINCT {column}",
+                    where=f"AND {column} IS NOT NULL",
+                    tail="ORDER BY 1",
+                ),
+                params,
+            )
+            return [row[0] for row in cursor.fetchall()]
+
+    with connection.cursor() as cursor:
+        cursor.execute(
+            sql.format(select="MIN(f.bill_date), MAX(f.bill_date)", where="", tail=""), params
+        )
+        first, last = cursor.fetchone()
+    return {
+        "financial_years": distinct("c.financial_year"),
+        "seasons": distinct("s.season_code"),
+        "categories": distinct("p.category"),
+        "date_min": first.isoformat() if isinstance(first, date) else None,
+        "date_max": last.isoformat() if isinstance(last, date) else None,
+    }

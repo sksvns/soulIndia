@@ -18,6 +18,9 @@ import type {
   OrderBy,
   PageSize,
   PaginatedAnalyticsResponse,
+  RegisterFilterOptions,
+  RegisterFilters,
+  RegisterSummary,
   SizeChartResponse,
   SizeFilterOptions,
   SizeRankingResponse,
@@ -384,6 +387,29 @@ export async function fetchCategoryTrend(
         refresh: refresh || undefined,
       },
     },
+  )
+  return data
+}
+
+// The Dashboard's Purchase section. brandCode optional, as on the rest
+// of the Dashboard.
+export async function fetchPurchaseSummary(
+  brandCode: string | undefined,
+  filters: RegisterFilters,
+  refresh = false,
+): Promise<RegisterSummary> {
+  const { data } = await apiClient.get<RegisterSummary>('/analytics/purchases/', {
+    params: { brand_code: brandCode, ...filters, refresh: refresh || undefined },
+  })
+  return data
+}
+
+export async function fetchPurchaseFilterOptions(
+  brandCode: string | undefined,
+): Promise<RegisterFilterOptions> {
+  const { data } = await apiClient.get<RegisterFilterOptions>(
+    '/analytics/purchases/filter-options/',
+    { params: { brand_code: brandCode } },
   )
   return data
 }
