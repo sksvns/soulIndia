@@ -337,7 +337,7 @@ def _calendar_date_conditions(filters: dict) -> tuple[str, dict]:
 def gross_earning(
     brand_ids: list[int], filters: dict = None, sale_period_ranges: list | None = None
 ) -> Decimal:
-    """Net sales x whichever gross-earning rate was actually in effect
+    """MRP value x whichever gross-earning rate was actually in effect
     on each sale's own date (masterdata.BrandGrossEarningRate), falling
     back to DEFAULT_GROSS_EARNING_PCT for any date with no configured
     period. Period-aware by design: a rate change partway through the
@@ -351,6 +351,11 @@ def gross_earning(
     fact_sales join (build_where("fact_sales", ...)), so a category/
     sub_category/store selection narrows this the same way it narrows
     every other Dashboard tile.
+
+    Computed on MRP value, not net sales (client, 25 Nov 2026: "based on
+    setup it should be 5.5% of MRP value ... just change it to MRP"). It
+    was originally built on net sales, which understated the tile by the
+    whole discount -- roughly a quarter at the client's typical discount.
     """
     filters = filters or {}
     where_sql, where_params = build_where("fact_sales", filters)
@@ -364,7 +369,7 @@ def gross_earning(
 
     sql = f"""
         WITH daily AS (
-            SELECT f.brand_id, c.date AS sale_date, SUM(f.net_value) AS net_value
+            SELECT f.brand_id, c.date AS sale_date, SUM(f.mrp_value) AS mrp_value
             FROM fact_sales f
             JOIN dim_calendar c ON c.date_id = f.date_id
             JOIN dim_product p ON p.product_id = f.product_id
@@ -375,7 +380,7 @@ def gross_earning(
               {extra_where}
             GROUP BY f.brand_id, c.date
         )
-        SELECT COALESCE(SUM(daily.net_value * COALESCE(rate.percentage, %(default_pct)s) / 100), 0)
+        SELECT COALESCE(SUM(daily.mrp_value * COALESCE(rate.percentage, %(default_pct)s) / 100), 0)
             AS gross_earning
         FROM daily
         LEFT JOIN LATERAL (
