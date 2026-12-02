@@ -40,7 +40,7 @@ export interface DashboardSummary {
   // same formula every ranking page uses) -- unlike breakdown rows,
   // which don't carry their own discount_pct (the Dashboard computes
   // that client-side per row for chart tooltips, see discountPct()).
-  // gross_earning = net sales x whichever GrossEarningRate period was
+  // gross_earning = MRP value x whichever GrossEarningRate period was
   // actually in effect on each sale's own date (period-aware, not one
   // flat rate for the whole selection -- see apps.analytics.queries.
   // gross_earning server-side). active_doors = distinct stores with a

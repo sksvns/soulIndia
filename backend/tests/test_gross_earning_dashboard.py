@@ -20,7 +20,13 @@ def killer(db):
     return DimBrand.objects.create(brand_code="KILLER", brand_name="Killer")
 
 
-def _sale(brand, sale_date, net_value, category="SHIRTS", store_code="S1"):
+def _sale(brand, sale_date, mrp_value, category="SHIRTS", store_code="S1", net_value=None):
+    """mrp_value is the amount gross earning is computed on. net_value
+    defaults to 25% below it -- deliberately different, so every test in
+    this file would fail if gross earning slipped back to a net-sales basis
+    (which is how it was first built, and what the client caught)."""
+    mrp = Decimal(mrp_value)
+    net = Decimal(net_value) if net_value is not None else (mrp * Decimal("0.75"))
     store, _ = DimStore.objects.get_or_create(
         brand=brand, store_code=store_code, defaults={"store_name": store_code}
     )
@@ -37,10 +43,10 @@ def _sale(brand, sale_date, net_value, category="SHIRTS", store_code="S1"):
         sale_date=sale_date,
         invoice_no="INV1",
         quantity=1,
-        unit_mrp=Decimal("1000.00"),
-        mrp_value=Decimal("1000.00"),
-        net_value=Decimal(net_value),
-        discount_value=Decimal("0.00"),
+        unit_mrp=mrp,
+        mrp_value=mrp,
+        net_value=net,
+        discount_value=mrp - net,
     )
 
 
@@ -54,6 +60,23 @@ def test_gross_earning_falls_back_to_the_default_rate_with_no_configured_period(
     result = queries.gross_earning([killer.brand_id])
 
     assert result == Decimal("150.00")  # (1000 + 2000) * 5% default
+
+
+@pytest.mark.django_db
+def test_gross_earning_is_computed_on_mrp_value_not_net_sales(killer, seed_calendar):
+    """The client's own check, 25 Nov 2026: MRP sales of 5,71,57,363 at a
+    5.5% setup rate should give 31,43,654.97. It was coming out lower
+    because it was being computed on net sales, which drops the whole
+    discount out of the base. Same arithmetic, smaller numbers."""
+    BrandGrossEarningRate.objects.create(
+        brand=killer, start_date=date(2026, 1, 1), end_date=None, percentage=Decimal("5.50")
+    )
+    _sale(killer, date(2026, 4, 10), "4000.00", net_value="3000.00")
+
+    result = queries.gross_earning([killer.brand_id])
+
+    assert result == Decimal("220.00")  # 4000 MRP * 5.5%
+    assert result != Decimal("165.00")  # what net sales (3000) would have given
 
 
 @pytest.mark.django_db
