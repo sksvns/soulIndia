@@ -1020,6 +1020,7 @@ REGISTER_FILTER_PARAMS = [
     OpenApiParameter("month", int, description="1-12, month of the bill date"),
     OpenApiParameter("season", str, description="e.g. AW26, CORE"),
     OpenApiParameter("category", str),
+    OpenApiParameter("party", str, description="retailer name (Sales section only)"),
     OpenApiParameter("date_from", str, description="bill date, YYYY-MM-DD, inclusive"),
     OpenApiParameter("date_to", str, description="bill date, YYYY-MM-DD, inclusive"),
 ]
@@ -1027,7 +1028,7 @@ REGISTER_FILTER_PARAMS = [
 
 def _parse_register_filters(request) -> tuple[dict, Response | None]:
     filters = {}
-    for name in ("financial_year", "season", "category"):
+    for name in ("financial_year", "season", "category", "party"):
         raw = request.query_params.get(name)
         if raw:
             filters[name] = raw.strip()
@@ -1060,13 +1061,14 @@ def _parse_register_filters(request) -> tuple[dict, Response | None]:
     return filters, None
 
 
-class PurchaseSummaryView(APIView):
-    """The Dashboard's Purchase section: QTY PURCHASED, BILLED AMOUNT, MRP
-    AMOUNT and TAX AMOUNT, with returns to the supplier reported beside
-    them rather than netted in. brand_code is optional, as on the rest of
-    the Dashboard."""
+class RegisterSummaryView(APIView):
+    """Card totals for one register section of the Dashboard, with
+    returns reported beside them rather than netted in. brand_code is
+    optional, as on the rest of the Dashboard. Subclasses name the
+    register."""
 
     permission_classes = [IsAuthenticated]
+    table_key: str
 
     @extend_schema(parameters=[*REGISTER_FILTER_PARAMS, REFRESH_PARAM])
     def get(self, request):
@@ -1075,12 +1077,12 @@ class PurchaseSummaryView(APIView):
         if error:
             return error
         compute = lambda: register_queries.register_summary(  # noqa: E731
-            "purchase", brand_ids, filters
+            self.table_key, brand_ids, filters
         )
         if brand_code:
             data, cache_hit, cached_at = cache.get_or_compute(
                 brand_ids[0],
-                "purchase_summary",
+                f"{self.table_key}_summary",
                 filters,
                 compute,
                 force_refresh=_force_refresh(request),
@@ -1095,10 +1097,33 @@ class PurchaseSummaryView(APIView):
         )
 
 
-class PurchaseFilterOptionsView(APIView):
+class RegisterFilterOptionsView(APIView):
     permission_classes = [IsAuthenticated]
+    table_key: str
 
     @extend_schema(parameters=[OPTIONAL_BRAND_CODE_PARAM])
     def get(self, request):
         brand_ids, _ = _resolve_optional_brand_ids(request)
-        return Response(register_queries.register_filter_options("purchase", brand_ids))
+        return Response(register_queries.register_filter_options(self.table_key, brand_ids))
+
+
+class PurchaseSummaryView(RegisterSummaryView):
+    """Purchase section: QTY PURCHASED, BILLED AMOUNT, MRP AMOUNT, TAX
+    AMOUNT, with returns to the supplier beside them."""
+
+    table_key = "purchase"
+
+
+class PurchaseFilterOptionsView(RegisterFilterOptionsView):
+    table_key = "purchase"
+
+
+class SalesSummaryView(RegisterSummaryView):
+    """Sales section: QTY SOLD, NET VALUE, SALES VALUE, TAX AMOUNT, with
+    retailers' returns (GSR bills) beside them."""
+
+    table_key = "secondary"
+
+
+class SalesFilterOptionsView(RegisterFilterOptionsView):
+    table_key = "secondary"
