@@ -7,13 +7,14 @@ import {
   fetchSalesSummary,
 } from '../api/analytics'
 import { useDashboardSection } from '../hooks/useDashboardSection'
+import { useDashboardScope } from '../filters/DashboardScopeContext'
 import { CacheStatus } from './CacheStatus'
 import { RegisterFilterBar } from './RegisterFilterBar'
 import { formatINR, formatNumber } from '../utils/format'
 import type {
-  Brand,
   RegisterFilterOptions,
   RegisterFilters,
+  RegisterSectionFilters,
   RegisterSummary,
   RegisterTotals,
 } from '../types'
@@ -25,8 +26,6 @@ interface CardSpec {
 }
 
 interface RegisterSectionProps {
-  brands: Brand[]
-  brandsLoading: boolean
   cards: CardSpec[]
   fetchSummary: (
     brandCode: string | undefined,
@@ -34,37 +33,38 @@ interface RegisterSectionProps {
     refresh: boolean,
   ) => Promise<RegisterSummary>
   fetchOptions: (brandCode: string | undefined) => Promise<RegisterFilterOptions>
-  dateLabel: string
   partyLabel?: string
   returnsLabel: string
   errorMessage: string
 }
 
-// One register section of the Dashboard: its own filters, four cards,
+// One register section of the Dashboard: the universal brand and dates,
+// its own filters just above its data, four cards,
 // and the returns shown under each card rather than netted into it.
 // Purchase returns arrive in a different file from the purchases, so a
 // netted figure would never match the register it is checked against;
 // Sales does the same so the two sections read alike.
 function RegisterSection({
-  brands,
-  brandsLoading,
   cards,
   fetchSummary,
   fetchOptions,
-  dateLabel,
   partyLabel,
   returnsLabel,
   errorMessage,
 }: RegisterSectionProps) {
-  const [brand, setBrand] = useState<string | undefined>(undefined)
-  const [filters, setFilters] = useState<RegisterFilters>({})
+  const { scope } = useDashboardScope()
+  const { brand, date_from, date_to } = scope
+  const [filters, setFilters] = useState<RegisterSectionFilters>({})
   const fetcher = useCallback(
-    (refresh: boolean) => fetchSummary(brand, filters, refresh),
-    [fetchSummary, brand, filters],
+    (refresh: boolean) => fetchSummary(brand, { ...filters, date_from, date_to }, refresh),
+    [fetchSummary, brand, date_from, date_to, filters],
   )
   const { data, loading, refreshing, error, reload } = useDashboardSection(fetcher, errorMessage)
 
-  const setFilter = <K extends keyof RegisterFilters>(key: K, value: RegisterFilters[K]) => {
+  const setFilter = <K extends keyof RegisterSectionFilters>(
+    key: K,
+    value: RegisterSectionFilters[K],
+  ) => {
     setFilters((prev) => {
       const next = { ...prev }
       if (value === undefined || value === '') {
@@ -79,18 +79,11 @@ function RegisterSection({
   return (
     <>
       <RegisterFilterBar
-        brands={brands}
-        brandsLoading={brandsLoading}
         brand={brand}
-        onBrandChange={setBrand}
         filters={filters}
         onFilterChange={setFilter}
-        onClear={() => {
-          setBrand(undefined)
-          setFilters({})
-        }}
+        onClear={() => setFilters({})}
         fetchOptions={fetchOptions}
-        dateLabel={dateLabel}
         partyLabel={partyLabel}
       />
 
@@ -138,11 +131,6 @@ function RegisterSection({
   )
 }
 
-interface SectionProps {
-  brands: Brand[]
-  brandsLoading: boolean
-}
-
 // Client doc: QTY PURCHASED, BILLED AMOUNT, MRP AMOUNT, TAX AMOUNT.
 const PURCHASE_CARDS: CardSpec[] = [
   { title: 'Quantity Purchased', field: 'quantity', format: formatNumber },
@@ -161,28 +149,24 @@ const SALES_CARDS: CardSpec[] = [
   { title: 'Tax Amount', field: 'tax_amount', format: formatINR },
 ]
 
-export function PurchaseSection(props: SectionProps) {
+export function PurchaseSection() {
   return (
     <RegisterSection
-      {...props}
       cards={PURCHASE_CARDS}
       fetchSummary={fetchPurchaseSummary}
       fetchOptions={fetchPurchaseFilterOptions}
-      dateLabel="Bill date"
       returnsLabel="Returned to supplier"
       errorMessage="Could not load purchases for this selection."
     />
   )
 }
 
-export function SalesSection(props: SectionProps) {
+export function SalesSection() {
   return (
     <RegisterSection
-      {...props}
       cards={SALES_CARDS}
       fetchSummary={fetchSalesSummary}
       fetchOptions={fetchSalesFilterOptions}
-      dateLabel="Sale date"
       partyLabel="Retailer"
       returnsLabel="Returned by retailers"
       errorMessage="Could not load sales for this selection."

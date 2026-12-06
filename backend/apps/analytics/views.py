@@ -185,6 +185,11 @@ def _force_refresh(request) -> bool:
     return request.query_params.get("refresh", "").lower() == "true"
 
 
+DATE_RANGE_PARAMS = [
+    OpenApiParameter("date_from", str, description="sale date, YYYY-MM-DD, inclusive"),
+    OpenApiParameter("date_to", str, description="sale date, YYYY-MM-DD, inclusive"),
+]
+
 REFRESH_PARAM = OpenApiParameter(
     "refresh",
     bool,
@@ -223,18 +228,22 @@ class DashboardSummaryView(APIView):
 
     permission_classes = [IsAuthenticated]
 
-    @extend_schema(parameters=[*OPTIONAL_BRAND_FILTER_PARAMS, REFRESH_PARAM])
+    @extend_schema(parameters=[*OPTIONAL_BRAND_FILTER_PARAMS, *DATE_RANGE_PARAMS, REFRESH_PARAM])
     def get(self, request):
         brand_ids, brand_code = _resolve_optional_brand_ids(request)
         filters = _parse_filters(request)
         sale_period, error = _parse_sale_period(request)
         if error:
             return error
+        date_range, error = _parse_date_range(request)
+        if error:
+            return error
         # Merged into the same dict rather than passed alongside, so the
         # selection reaches cache._cache_key -- two different sale periods
-        # must not share one cache entry. queries.dashboard_summary pops
-        # them back out before anything touches build_where.
-        filters = {**filters, **sale_period}
+        # or date ranges must not share one cache entry.
+        # queries.dashboard_summary pops them back out before anything
+        # touches build_where.
+        filters = {**filters, **sale_period, **date_range}
         if brand_code:
             # One specific brand -- the regular cache-aside path.
             data, cache_hit, cached_at = cache.get_or_compute(
@@ -1040,25 +1049,36 @@ def _parse_register_filters(request) -> tuple[dict, Response | None]:
             return {}, Response(
                 {"detail": "month must be 1-12"}, status=status.HTTP_400_BAD_REQUEST
             )
+    date_range, error = _parse_date_range(request)
+    if error:
+        return {}, error
+    return {**filters, **date_range}, None
+
+
+def _parse_date_range(request) -> tuple[dict, Response | None]:
+    """date_from / date_to, inclusive, YYYY-MM-DD. Refused rather than
+    ignored when malformed: an ignored range would show every date under
+    a label naming one."""
+    date_range = {}
     for name in ("date_from", "date_to"):
         raw = request.query_params.get(name)
         if raw:
             try:
-                filters[name] = date.fromisoformat(raw)
+                date_range[name] = date.fromisoformat(raw)
             except ValueError:
                 return {}, Response(
                     {"detail": f"{name} must be a date, YYYY-MM-DD"},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
     if (
-        filters.get("date_from")
-        and filters.get("date_to")
-        and filters["date_from"] > filters["date_to"]
+        date_range.get("date_from")
+        and date_range.get("date_to")
+        and date_range["date_from"] > date_range["date_to"]
     ):
         return {}, Response(
             {"detail": "date_from is after date_to"}, status=status.HTTP_400_BAD_REQUEST
         )
-    return filters, None
+    return date_range, None
 
 
 class RegisterSummaryView(APIView):

@@ -16,7 +16,13 @@ from django.db import connection
 from apps.masterdata.models import DEFAULT_GROSS_EARNING_PCT
 from apps.masterdata.sale_periods import sale_period_ranges
 
-from .filters import build_sale_period_where, build_where, pop_sale_period
+from .filters import (
+    build_sale_period_where,
+    build_where,
+    clip_to_date_range,
+    pop_date_range,
+    pop_sale_period,
+)
 
 # Allowlists, never string-interpolated from raw user input -- prevents SQL
 # injection via a dynamic ORDER BY/column, which parameterized queries
@@ -55,10 +61,12 @@ def dashboard_summary(brand_ids: list[int], filters: dict = None) -> dict:
     # sale-period selections hash to one cache entry and serve each
     # other's numbers.
     filters, sale_period_selection = pop_sale_period(filters or {})
+    filters, (date_from, date_to) = pop_date_range(filters)
     # None means no filter active (every query stays on the materialized
     # views). [] means the filter IS active but nothing is configured for
     # it, which must read as zeros rather than as the unfiltered total.
     ranges = sale_period_ranges(brand_ids, sale_period_selection) if sale_period_selection else None
+    ranges = clip_to_date_range(brand_ids, ranges, date_from, date_to)
     financial_year = filters.get("financial_year")
     month = filters.get("month")
 

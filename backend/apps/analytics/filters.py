@@ -24,6 +24,8 @@ mv_fit_perf in migration 0007 (client feedback); mv_category_perf and
 dashboard_category_perf already had it from the start.
 """
 
+from datetime import date
+
 MV_COLUMNS = {
     "mv_store_perf": {
         "store": "store_code",
@@ -148,6 +150,45 @@ def pop_sale_period(filters: dict) -> tuple[dict, dict]:
     return remaining, selection
 
 
+# The Dashboard's universal date range (client feedback, 5 Dec): a
+# date_from..date_to on the sale date, always set, defaulting to the
+# financial year so far. Like a sale period it is a date window, which no
+# materialized view can express (they stop at month grain), so it travels
+# the same road: popped here, turned into per-brand windows, and applied
+# to fact_sales through build_sale_period_where.
+DATE_RANGE_FILTER_KEYS = ("date_from", "date_to")
+
+
+def pop_date_range(filters: dict) -> tuple[dict, tuple]:
+    """Splits off (date_from, date_to), either of which may be None.
+    Never mutates the caller's dict, for the same cache-key reason as
+    pop_sale_period."""
+    source = filters or {}
+    remaining = {k: v for k, v in source.items() if k not in DATE_RANGE_FILTER_KEYS}
+    return remaining, (source.get("date_from"), source.get("date_to"))
+
+
+def clip_to_date_range(
+    brand_ids: list[int], ranges: list | None, date_from: date | None, date_to: date | None
+) -> list | None:
+    """Intersects the sale-period windows (None when no sale period is
+    selected) with the date range, keeping the per-brand shape
+    build_sale_period_where expects.
+
+    No date range: ranges unchanged. A date range alone: one window per
+    brand. Both: each sale-period window clipped to the range, and any
+    window left empty dropped -- so EOSS picked over a range it does not
+    touch reads as zeros, through the same [] -> FALSE contract.
+    """
+    if date_from is None and date_to is None:
+        return ranges
+    low, high = date_from or date.min, date_to or date.max
+    if ranges is None:
+        return [(brand_id, low, high) for brand_id in brand_ids]
+    clipped = [(b, max(start, low), min(end, high)) for b, start, end in ranges]
+    return [window for window in clipped if window[1] <= window[2]]
+
+
 def build_sale_period_where(ranges: list | None, alias: str = "f") -> tuple[str, dict]:
     """ranges: [(brand_id, start_date, end_date), ...] from
     masterdata.sale_periods.sale_period_ranges, or None when no
@@ -214,6 +255,12 @@ def build_where(mv_name: str, filters: dict) -> tuple[str, dict]:
                 f"brand_sale_period and must be removed with filters.pop_sale_period() before "
                 f"build_where(). Dropping it silently would return the unfiltered total under "
                 f"a sale-period label."
+            )
+        if canonical_name in DATE_RANGE_FILTER_KEYS:
+            raise ValueError(
+                f"{canonical_name!r} is not a column filter -- it is a date window and must be "
+                f"removed with filters.pop_date_range() before build_where(). Dropping it "
+                f"silently would show every date under a label naming one range."
             )
         column = columns.get(canonical_name)
         if not column:
