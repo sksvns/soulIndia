@@ -151,13 +151,13 @@ const PURCHASE_CARDS: CardSpec[] = [
   { title: 'Tax Amount', field: 'tax_amount', format: formatINR },
 ]
 
-// Client doc: QTY SOLD, NET VALUE, SALES VALUE, TAX AMOUNT. Net Value is
-// the register's own NET AMOUNT; Sales Value is at MRP, the same meaning
-// "MRP Sales" has in the sell-through section below.
+// Client doc: QTY SOLD, NET VALUE, SALES VALUE, TAX AMOUNT. Confirmed with
+// the client (6 Dec): Net Value is the register's own NET AMOUNT, tax
+// included; Sales Value is at MRP, and is labelled "MRP Sales Value".
 const SALES_CARDS: CardSpec[] = [
   { title: 'Quantity Sold', field: 'quantity', format: formatNumber },
   { title: 'Net Value', field: 'net_value', format: formatINR },
-  { title: 'Sales Value (MRP)', field: 'mrp_value', format: formatINR },
+  { title: 'MRP Sales Value', field: 'mrp_value', format: formatINR },
   { title: 'Tax Amount', field: 'tax_amount', format: formatINR },
 ]
 
