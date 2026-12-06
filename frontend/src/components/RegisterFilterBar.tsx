@@ -1,23 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Button, DatePicker, Select, Space } from 'antd'
+import { Button, Select, Space } from 'antd'
 import { ClearOutlined } from '@ant-design/icons'
-import dayjs from 'dayjs'
-import type { Brand, RegisterFilterOptions, RegisterFilters } from '../types'
-
-const MONTH_OPTIONS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-].map((name, i) => ({ label: name, value: i + 1 }))
+import type { RegisterFilterOptions, RegisterSectionFilters } from '../types'
 
 const EMPTY_OPTIONS: RegisterFilterOptions = {
   financial_years: [],
@@ -29,35 +13,30 @@ const EMPTY_OPTIONS: RegisterFilterOptions = {
 }
 
 interface RegisterFilterBarProps {
-  brands: Brand[]
-  brandsLoading: boolean
+  // From the universal filters; narrows the options to that brand.
   brand: string | undefined
-  onBrandChange: (brand: string | undefined) => void
-  filters: RegisterFilters
-  onFilterChange: <K extends keyof RegisterFilters>(key: K, value: RegisterFilters[K]) => void
+  filters: RegisterSectionFilters
+  onFilterChange: <K extends keyof RegisterSectionFilters>(
+    key: K,
+    value: RegisterSectionFilters[K],
+  ) => void
   onClear: () => void
   fetchOptions: (brandCode: string | undefined) => Promise<RegisterFilterOptions>
-  // "Bill date" on Purchase, "Sale date" on Sales -- the client's own
-  // names for the same column.
-  dateLabel: string
   // Shown only when given: the Sales section filters by retailer, the
   // Purchase section has nothing to filter by (one supplier per brand).
   partyLabel?: string
 }
 
-// Filter bar for a register section of the Dashboard. Fully controlled,
-// like DashboardFilterBar, and populated only with values that have data
-// behind them.
+// A register section's own filters, just above its data (client feedback,
+// 5 Dec). Brand, year, month and dates are universal and live in
+// UniversalFilterBar. Fully controlled, and populated only with values
+// that have data behind them.
 export function RegisterFilterBar({
-  brands,
-  brandsLoading,
   brand,
-  onBrandChange,
   filters,
   onFilterChange,
   onClear,
   fetchOptions,
-  dateLabel,
   partyLabel,
 }: RegisterFilterBarProps) {
   const [options, setOptions] = useState<RegisterFilterOptions>(EMPTY_OPTIONS)
@@ -78,23 +57,10 @@ export function RegisterFilterBar({
     }
   }, [brand, fetchOptions])
 
-  const activeCount = (brand ? 1 : 0) + Object.keys(filters).length
-  const dateRange: [dayjs.Dayjs, dayjs.Dayjs] | null =
-    filters.date_from && filters.date_to
-      ? [dayjs(filters.date_from), dayjs(filters.date_to)]
-      : null
+  const activeCount = Object.keys(filters).length
 
   return (
-    <Space wrap size="small" style={{ padding: '12px 16px', width: '100%' }}>
-      <Select
-        style={{ width: 180 }}
-        placeholder="Brand (all brands)"
-        allowClear
-        loading={brandsLoading}
-        value={brand}
-        onChange={onBrandChange}
-        options={brands.map((b) => ({ label: b.brand_name, value: b.brand_code }))}
-      />
+    <Space wrap size="small" style={{ padding: '8px 0', width: '100%' }}>
       {partyLabel && (
         <Select
           style={{ width: 260 }}
@@ -108,23 +74,6 @@ export function RegisterFilterBar({
           options={options.parties.map((name) => ({ label: name, value: name }))}
         />
       )}
-      <Select
-        style={{ width: 120 }}
-        placeholder="Year"
-        allowClear
-        loading={optionsLoading}
-        value={filters.financial_year}
-        onChange={(v) => onFilterChange('financial_year', v)}
-        options={options.financial_years.map((y) => ({ label: y, value: y }))}
-      />
-      <Select
-        style={{ width: 130 }}
-        placeholder="Month"
-        allowClear
-        value={filters.month}
-        onChange={(v) => onFilterChange('month', v)}
-        options={MONTH_OPTIONS}
-      />
       <Select
         style={{ width: 130 }}
         placeholder="Season"
@@ -142,20 +91,6 @@ export function RegisterFilterBar({
         value={filters.category}
         onChange={(v) => onFilterChange('category', v)}
         options={options.categories.map((c) => ({ label: c, value: c }))}
-      />
-      <DatePicker.RangePicker
-        placeholder={[`${dateLabel} from`, 'to']}
-        format="DD/MM/YYYY"
-        value={dateRange}
-        // Opens on the period that has data, not on today -- registers
-        // arrive weeks after the bills they list.
-        defaultPickerValue={
-          options.date_max ? [dayjs(options.date_max), dayjs(options.date_max)] : undefined
-        }
-        onChange={(range) => {
-          onFilterChange('date_from', range?.[0]?.format('YYYY-MM-DD'))
-          onFilterChange('date_to', range?.[1]?.format('YYYY-MM-DD'))
-        }}
       />
       {activeCount > 0 && (
         <Button icon={<ClearOutlined />} onClick={onClear}>

@@ -2,22 +2,7 @@ import { useEffect, useState } from 'react'
 import { Button, Empty, Select, Space, Typography } from 'antd'
 import { ClearOutlined } from '@ant-design/icons'
 import { fetchDashboardFilterOptions } from '../api/analytics'
-import type { Brand, DashboardFilterOptions, Filters } from '../types'
-
-const MONTH_OPTIONS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-].map((name, i) => ({ label: name, value: i + 1 }))
+import type { DashboardFilterOptions, Filters } from '../types'
 
 const EMPTY_OPTIONS: DashboardFilterOptions = {
   financial_years: [],
@@ -29,28 +14,21 @@ const EMPTY_OPTIONS: DashboardFilterOptions = {
 }
 
 interface DashboardFilterBarProps {
-  brands: Brand[]
-  brandsLoading: boolean
+  // From the universal filters; narrows the options to that brand.
   brand: string | undefined
-  onBrandChange: (brand: string | undefined) => void
   filters: Filters
   onFilterChange: <K extends keyof Filters>(key: K, value: Filters[K]) => void
   onClear: () => void
 }
 
-// Dashboard's own simplified filter bar (client feedback) -- just
-// brand/year/month/category/sub_category/store, all real dropdowns
-// populated from what actually has data for the current selection,
-// instead of the full filter bar's free-text fields the other analytics
-// pages still use. Fully controlled (brand/filters/onChange all come
-// from the parent) so it's a plain, predictable dropdown: opening it
-// never changes anything, only explicitly picking a new value does --
-// same as the original shared filter bar.
+// The sell-through section's own filters, just above its data (client
+// feedback, 5 Dec): category, sub-category, store and the Season > Sale
+// Period cascade. Brand, year, month and dates are universal and live in
+// UniversalFilterBar. All real dropdowns populated from what actually has
+// data, and fully controlled: opening one never changes anything, only
+// picking a new value does.
 export function DashboardFilterBar({
-  brands,
-  brandsLoading,
   brand,
-  onBrandChange,
   filters,
   onFilterChange,
   onClear,
@@ -76,36 +54,10 @@ export function DashboardFilterBar({
     }
   }, [brand, filters.sale_season])
 
-  const activeCount = (brand ? 1 : 0) + Object.keys(filters).length
+  const activeCount = Object.keys(filters).length
 
   return (
-    <Space wrap size="small" style={{ padding: '12px 16px', width: '100%' }}>
-      <Select
-        style={{ width: 180 }}
-        placeholder="Brand (all brands)"
-        allowClear
-        loading={brandsLoading}
-        value={brand}
-        onChange={onBrandChange}
-        options={brands.map((b) => ({ label: b.brand_name, value: b.brand_code }))}
-      />
-      <Select
-        style={{ width: 120 }}
-        placeholder="Year"
-        allowClear
-        loading={optionsLoading}
-        value={filters.financial_year}
-        onChange={(v) => onFilterChange('financial_year', v)}
-        options={options.financial_years.map((y) => ({ label: y, value: y }))}
-      />
-      <Select
-        style={{ width: 130 }}
-        placeholder="Month"
-        allowClear
-        value={filters.month}
-        onChange={(v) => onFilterChange('month', v)}
-        options={MONTH_OPTIONS}
-      />
+    <Space wrap size="small" style={{ padding: '8px 0', width: '100%' }}>
       <Select
         style={{ width: 160 }}
         placeholder="Category"

@@ -132,6 +132,10 @@ export interface Filters {
   // row and means something different.
   sale_season?: string
   sale_period?: string
+  // Dashboard only: the universal date range on the sale date,
+  // YYYY-MM-DD, inclusive (client feedback, 5 Dec).
+  date_from?: string
+  date_to?: string
 }
 
 export type OrderBy = 'net' | 'mrp' | 'quantity' | 'discount_pct'
@@ -543,6 +547,10 @@ export interface RegisterFilters {
   date_from?: string
   date_to?: string
 }
+
+// The filters a register section owns itself, just above its data. Brand
+// and dates come from the Dashboard's universal filters.
+export type RegisterSectionFilters = Pick<RegisterFilters, 'season' | 'category' | 'party'>
 
 export interface RegisterFilterOptions {
   financial_years: string[]
