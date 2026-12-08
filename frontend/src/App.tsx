@@ -5,6 +5,8 @@ import { ProtectedRoute } from './auth/ProtectedRoute'
 import { AppLayout } from './layout/AppLayout'
 import { LoginPage } from './pages/LoginPage'
 import { DashboardPage } from './pages/DashboardPage'
+import { PurchaseDashboardPage } from './pages/PurchaseDashboardPage'
+import { SalesDashboardPage } from './pages/SalesDashboardPage'
 import { TertiaryDashboardPage } from './pages/TertiaryDashboardPage'
 import { L2LPage } from './pages/L2LPage'
 import { StoresPage } from './pages/StoresPage'
@@ -28,6 +30,8 @@ function App() {
             <Route element={<ProtectedRoute />}>
               <Route element={<AppLayout />}>
                 <Route index element={<DashboardPage />} />
+                <Route path="dashboard/purchase" element={<PurchaseDashboardPage />} />
+                <Route path="dashboard/sales" element={<SalesDashboardPage />} />
                 <Route path="dashboard/tertiary" element={<TertiaryDashboardPage />} />
                 <Route path="l2l" element={<L2LPage />} />
                 <Route path="stores" element={<StoresPage />} />

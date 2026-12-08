@@ -22,6 +22,7 @@ from .filters import (
     clip_to_date_range,
     pop_date_range,
     pop_sale_period,
+    range_period,
 )
 
 # Allowlists, never string-interpolated from raw user input -- prevents SQL
@@ -69,6 +70,11 @@ def dashboard_summary(brand_ids: list[int], filters: dict = None) -> dict:
     ranges = clip_to_date_range(brand_ids, ranges, date_from, date_to)
     financial_year = filters.get("financial_year")
     month = filters.get("month")
+    if not financial_year and not month:
+        # Granularity only: the range already bounds the data, so naming
+        # the year (and month) it lies in changes no total -- it picks
+        # months, or weeks, instead of a single bar.
+        financial_year, month = range_period(date_from, date_to)
 
     if financial_year and month:
         granularity = "week"

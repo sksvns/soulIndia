@@ -22,6 +22,8 @@ from datetime import date
 
 from django.db import connection
 
+from .filters import range_period
+
 # Allowlist: the table name is interpolated, so it must never come from
 # the request.
 REGISTER_TABLES = {"purchase": "fact_purchase", "secondary": "fact_secondary"}
@@ -113,6 +115,84 @@ def register_summary(table_key: str, brand_ids: list[int], filters: dict) -> dic
         "total": by_kind.get(False, dict(_EMPTY_TOTALS)),
         "returns": by_kind.get(True, dict(_EMPTY_TOTALS)),
     }
+
+
+# Movement and its returns side by side, per row: the per-tier pages chart
+# and rank both, and a return % needs the pair from the same row.
+_SPLIT_MEASURES = """
+    COALESCE(SUM(f.quantity) FILTER (WHERE NOT f.is_return), 0) AS quantity,
+    COALESCE(SUM(f.net_value) FILTER (WHERE NOT f.is_return), 0) AS net_value,
+    COALESCE(SUM(f.mrp_value) FILTER (WHERE NOT f.is_return), 0) AS mrp_value,
+    COALESCE(SUM(f.tax_amount) FILTER (WHERE NOT f.is_return), 0) AS tax_amount,
+    COALESCE(SUM(f.quantity) FILTER (WHERE f.is_return), 0) AS returned_quantity,
+    COALESCE(SUM(f.net_value) FILTER (WHERE f.is_return), 0) AS returned_net_value
+"""
+
+_PERIOD_EXPRESSIONS = {
+    "year": "c.financial_year",
+    "month": "date_trunc('month', f.bill_date)::date",
+    "week": "date_trunc('week', f.bill_date)::date",
+}
+
+# Allowlist, interpolated like REGISTER_TABLES.
+RANKING_DIMENSIONS = {"category": "COALESCE(p.category, 'Unknown')", "party": "pt.party_name"}
+
+
+def register_breakdown(table_key: str, brand_ids: list[int], filters: dict) -> dict:
+    """Totals per period, at the granularity the sell-through Dashboard
+    uses: by week within one month, by month within one financial year,
+    by year otherwise. An explicit Year/Month decides; failing that, the
+    date range does (see filters.range_period)."""
+    fy, month = filters.get("financial_year"), filters.get("month")
+    if not fy and not month:
+        fy, month = range_period(filters.get("date_from"), filters.get("date_to"))
+    granularity = "week" if fy and month else "month" if fy else "year"
+    period = _PERIOD_EXPRESSIONS[granularity]
+
+    sql = _from_sql(REGISTER_TABLES[table_key])
+    where, params = _where(filters)
+    with connection.cursor() as cursor:
+        cursor.execute(
+            sql.format(
+                select=f"{period} AS period, {_SPLIT_MEASURES}",
+                where=where,
+                tail="GROUP BY 1 ORDER BY 1",
+            ),
+            {"brand_ids": brand_ids, **params},
+        )
+        columns = [col[0] for col in cursor.description]
+        rows = [dict(zip(columns, row)) for row in cursor.fetchall()]
+    for i, row in enumerate(rows):
+        period_value = row.pop("period")
+        if granularity == "year":
+            row["label"] = period_value or "Unknown"
+        elif granularity == "month":
+            row["label"] = period_value.strftime("%B %Y")
+        else:
+            # Positional, as on the sell-through breakdown: ISO weeks
+            # straddle month ends and their numbers mean nothing to a
+            # reader.
+            row["label"] = f"Week {i + 1}"
+    return {"granularity": granularity, "breakdown": rows}
+
+
+def register_ranking(table_key: str, brand_ids: list[int], filters: dict, by: str) -> list:
+    """Every category, or every retailer, ordered by value. Small enough
+    to return whole -- a register has a few hundred parties at most."""
+    sql = _from_sql(REGISTER_TABLES[table_key])
+    where, params = _where(filters)
+    city = ", MIN(pt.city) AS city" if by == "party" else ""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            sql.format(
+                select=f"{RANKING_DIMENSIONS[by]} AS label{city}, {_SPLIT_MEASURES}",
+                where=where,
+                tail="GROUP BY 1 ORDER BY net_value DESC, label",
+            ),
+            {"brand_ids": brand_ids, **params},
+        )
+        columns = [col[0] for col in cursor.description]
+        return [dict(zip(columns, row)) for row in cursor.fetchall()]
 
 
 def register_filter_options(table_key: str, brand_ids: list[int]) -> dict:

@@ -189,6 +189,27 @@ def clip_to_date_range(
     return [window for window in clipped if window[1] <= window[2]]
 
 
+def range_period(date_from: date | None, date_to: date | None) -> tuple[str | None, int | None]:
+    """The financial year, and the month, that a date range lies wholly
+    inside -- (None, None) when it spans financial years, (fy, None) when
+    it spans months of one year.
+
+    Drives a breakdown's granularity when no Year or Month was picked
+    explicitly: the Dashboard's range defaults to the financial year so
+    far, which should chart by month, not as one bar for the whole year.
+    """
+    from apps.ingestion.partitioning import fy_label, fy_start_year
+
+    if date_from is None or date_to is None:
+        return None, None
+    if fy_start_year(date_from) != fy_start_year(date_to):
+        return None, None
+    fy = fy_label(fy_start_year(date_from))
+    if (date_from.year, date_from.month) == (date_to.year, date_to.month):
+        return fy, date_from.month
+    return fy, None
+
+
 def build_sale_period_where(ranges: list | None, alias: str = "f") -> tuple[str, dict]:
     """ranges: [(brand_id, start_date, end_date), ...] from
     masterdata.sale_periods.sale_period_ranges, or None when no

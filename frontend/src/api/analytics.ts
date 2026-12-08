@@ -18,6 +18,7 @@ import type {
   OrderBy,
   PageSize,
   PaginatedAnalyticsResponse,
+  RegisterDetail,
   RegisterFilterOptions,
   RegisterFilters,
   RegisterSummary,
@@ -435,3 +436,29 @@ export async function fetchSalesFilterOptions(
   })
   return data
 }
+
+// A register page's charts and ranking (Dashboard > Purchase / Sales).
+// The ranking is by category on Purchase and by retailer on Sales.
+async function fetchRegisterDetail(
+  path: string,
+  brandCode: string | undefined,
+  filters: RegisterFilters,
+  refresh: boolean,
+): Promise<RegisterDetail> {
+  const { data } = await apiClient.get<RegisterDetail>(path, {
+    params: { brand_code: brandCode, ...filters, refresh: refresh || undefined },
+  })
+  return data
+}
+
+export const fetchPurchaseDetail = (
+  brandCode: string | undefined,
+  filters: RegisterFilters,
+  refresh = false,
+) => fetchRegisterDetail('/analytics/purchases/detail/', brandCode, filters, refresh)
+
+export const fetchSalesDetail = (
+  brandCode: string | undefined,
+  filters: RegisterFilters,
+  refresh = false,
+) => fetchRegisterDetail('/analytics/sales/detail/', brandCode, filters, refresh)

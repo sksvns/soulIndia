@@ -28,7 +28,9 @@ const childLabel = (text: string) => <span style={{ paddingLeft: 24 }}>{text}</s
 const NAV_ITEMS = [
   { key: '/', icon: <DashboardOutlined />, label: 'Dashboard' },
   // The per-tier pages under the Dashboard overview (client feedback,
-  // 5 Dec). Purchase and Sales join Tertiary on Day 9.
+  // 5 Dec), in the order goods move.
+  { key: '/dashboard/purchase', label: childLabel('Purchase') },
+  { key: '/dashboard/sales', label: childLabel('Sales') },
   { key: '/dashboard/tertiary', label: childLabel('Tertiary') },
   { key: '/l2l', label: childLabel('L2L') },
   { key: '/stores', icon: <ShopOutlined />, label: 'Stores' },
@@ -116,6 +118,8 @@ export function AppLayout() {
                 '/gross-earning-rates',
                 '/delete-data',
                 '/',
+                '/dashboard/purchase',
+                '/dashboard/sales',
                 '/dashboard/tertiary',
                 '/stores',
                 '/categories',

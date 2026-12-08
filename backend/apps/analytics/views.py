@@ -1127,6 +1127,68 @@ class RegisterFilterOptionsView(APIView):
         return Response(register_queries.register_filter_options(self.table_key, brand_ids))
 
 
+class RegisterDetailView(APIView):
+    """A per-tier Dashboard page's charts and table: totals per period,
+    and a ranking by category or by retailer, each with its returns.
+    Same filters, caching and all-brands rule as the summary."""
+
+    permission_classes = [IsAuthenticated]
+    table_key: str
+    default_ranking: str
+
+    @extend_schema(
+        parameters=[
+            *REGISTER_FILTER_PARAMS,
+            OpenApiParameter("by", str, enum=sorted(register_queries.RANKING_DIMENSIONS)),
+            REFRESH_PARAM,
+        ]
+    )
+    def get(self, request):
+        brand_ids, brand_code = _resolve_optional_brand_ids(request)
+        filters, error = _parse_register_filters(request)
+        if error:
+            return error
+        by = request.query_params.get("by", self.default_ranking)
+        if by not in register_queries.RANKING_DIMENSIONS:
+            return Response(
+                {"detail": f"by must be one of {sorted(register_queries.RANKING_DIMENSIONS)}"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        def compute():
+            return {
+                **register_queries.register_breakdown(self.table_key, brand_ids, filters),
+                "ranking": register_queries.register_ranking(
+                    self.table_key, brand_ids, filters, by
+                ),
+                "ranking_by": by,
+            }
+
+        if brand_code:
+            data, cache_hit, cached_at = cache.get_or_compute(
+                brand_ids[0],
+                f"{self.table_key}_detail",
+                {**filters, "by": by},
+                compute,
+                force_refresh=_force_refresh(request),
+            )
+        else:
+            data, cache_hit, cached_at = compute(), False, timezone.now().isoformat()
+        return Response(
+            {**data, "brand_code": brand_code, "cache_hit": cache_hit, "cached_at": cached_at}
+        )
+
+
+class PurchaseDetailView(RegisterDetailView):
+    table_key = "purchase"
+    default_ranking = "category"
+
+
+class SalesDetailView(RegisterDetailView):
+    table_key = "secondary"
+    default_ranking = "party"
+
+
 class PurchaseSummaryView(RegisterSummaryView):
     """Purchase section: QTY PURCHASED, BILLED AMOUNT, MRP AMOUNT, TAX
     AMOUNT, with returns to the supplier beside them."""
