@@ -242,3 +242,99 @@ def test_l2l_flags_which_months_actually_have_data(two_years_of_data):
     by_month = {r["label"]: r for r in result["series"][1]["breakdown"]}
     assert by_month["July"]["has_data"] is False
     assert by_month["July"]["quantity"] == 0
+
+
+# --------------------------------------------------------------------------
+# Category and Fit filters (client feedback, 5 Dec)
+# --------------------------------------------------------------------------
+
+
+def _product_row(invoice_no, ean, category, fit, qty):
+    return {
+        **_row(invoice_no, date(2024, 4, 5), qty=qty, net=100 * qty, mrp=200 * qty),
+        "NEW EAN CODE": ean,
+        "MAIN\nCATEGORY": category,
+        "FIT": fit,
+    }
+
+
+@pytest.fixture
+def jeans_and_shirts(killer_brand_and_config, data_inserter_user):
+    """FY 24-25, April: jeans in two fits, shirts in one, and one jeans
+    line with no fit at all -- the line mv_fit_perf leaves out."""
+    brand, config = killer_brand_and_config
+    rows = [
+        _product_row(1, 8905646000011, "JEANS", "SLIM FIT", 3),
+        _product_row(2, 8905646000028, "JEANS", "STRAIGHT FIT", 5),
+        _product_row(3, 8905646000035, "SHIRTS", "SLIM FIT", 7),
+        _product_row(4, 8905646000042, "JEANS", None, 11),
+    ]
+    batch = UploadBatch.objects.create(
+        brand=brand,
+        config=config,
+        uploaded_by=data_inserter_user,
+        file_name="fits.xlsx",
+        object_key="uploads/killer/menswear/fits.xlsx",
+    )
+    result = run_pipeline(brand, config, killer_workbook(rows), "fits.xlsx")
+    assert result.ok, result.errors
+    load_batch(batch, result.rows)
+    refresh_all()
+    return brand
+
+
+def _april_quantity(brand, filters):
+    series = queries.l2l_comparison([brand.brand_id], ["24-25"], filters)["series"][0]
+    return series["breakdown"][0]["quantity"]
+
+
+@pytest.mark.django_db
+def test_l2l_category_filter(jeans_and_shirts):
+    assert _april_quantity(jeans_and_shirts, {"category": "JEANS"}) == 19
+    assert _april_quantity(jeans_and_shirts, {"category": "SHIRTS"}) == 7
+
+
+@pytest.mark.django_db
+def test_l2l_fit_filter_alone_and_within_a_category(jeans_and_shirts):
+    assert _april_quantity(jeans_and_shirts, {"fit": "SLIM FIT"}) == 10
+    assert _april_quantity(jeans_and_shirts, {"category": "JEANS", "fit": "SLIM FIT"}) == 3
+
+
+@pytest.mark.django_db
+def test_l2l_without_a_fit_still_counts_lines_that_have_none(jeans_and_shirts):
+    """The fit view drops fit-less lines, so it must only be used when a
+    fit is picked -- otherwise the unfiltered total silently shrinks."""
+    assert _april_quantity(jeans_and_shirts, {}) == 26
+    assert _april_quantity(jeans_and_shirts, {"category": "JEANS"}) == 19
+
+
+@pytest.mark.django_db
+def test_fit_options_cascade_from_category(jeans_and_shirts, data_inserter_user):
+    client = APIClient()
+    client.force_authenticate(user=data_inserter_user)
+
+    every = client.get("/api/analytics/dashboard/filter-options/", {"brand_code": "KILLER"})
+    shirts = client.get(
+        "/api/analytics/dashboard/filter-options/", {"brand_code": "KILLER", "category": "SHIRTS"}
+    )
+
+    assert every.data["fits"] == ["SLIM FIT", "STRAIGHT FIT"]
+    assert shirts.data["fits"] == ["SLIM FIT"]
+
+
+@pytest.mark.django_db
+def test_l2l_endpoint_takes_category_and_fit(jeans_and_shirts, data_inserter_user):
+    client = APIClient()
+    client.force_authenticate(user=data_inserter_user)
+
+    response = client.get(
+        "/api/analytics/l2l/",
+        {
+            "brand_code": "KILLER",
+            "financial_years": "24-25",
+            "category": "JEANS",
+            "fit": "SLIM FIT",
+        },
+    )
+
+    assert response.data["series"][0]["breakdown"][0]["quantity"] == 3

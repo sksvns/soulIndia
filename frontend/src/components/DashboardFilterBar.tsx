@@ -11,6 +11,7 @@ const EMPTY_OPTIONS: DashboardFilterOptions = {
   stores: [],
   sale_seasons: [],
   sale_periods: [],
+  fits: [],
 }
 
 interface DashboardFilterBarProps {

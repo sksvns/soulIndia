@@ -73,6 +73,9 @@ export interface DashboardFilterOptions {
   stores: string[]
   sale_seasons: string[]
   sale_periods: string[]
+  // Narrowed to one category when the request names one (L2L's Fit
+  // dropdown cascades from its Category dropdown).
+  fits: string[]
 }
 
 // Shape shared by every analytics list endpoint (stores/categories/
@@ -123,6 +126,8 @@ export interface Filters {
   zone?: string
   category?: string
   sub_category?: string
+  // L2L only: the one view the backend can filter by fit.
+  fit?: string
   gender?: string
   discount_range?: string
   // Dashboard only. These two are not column attributes -- together they

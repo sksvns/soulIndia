@@ -197,6 +197,8 @@ export function L2LPage() {
   const { brands, brandsLoading } = useFilters()
   const [brand, setBrand] = useState<string | undefined>(undefined)
   const [store, setStore] = useState<string | undefined>(undefined)
+  const [category, setCategory] = useState<string | undefined>(undefined)
+  const [fit, setFit] = useState<string | undefined>(undefined)
   const [metric, setMetric] = useState<OrderBy>('quantity')
   const [showTrend, setShowTrend] = useState(false)
   const [openMonth, setOpenMonth] = useState<number | null>(null)
@@ -204,6 +206,8 @@ export function L2LPage() {
   const [financialYears, setFinancialYears] = useState<string[]>([])
   const [selectedYears, setSelectedYears] = useState<string[]>([])
   const [stores, setStores] = useState<string[]>([])
+  const [categories, setCategories] = useState<string[]>([])
+  const [fits, setFits] = useState<string[]>([])
   const [optionsLoading, setOptionsLoading] = useState(false)
 
   const [chart, setChart] = useState<L2LResponse | null>(null)
@@ -212,18 +216,24 @@ export function L2LPage() {
   const [error, setError] = useState<string | null>(null)
   const chartRequestId = useRef(0)
 
-  // Years/retailers both come from one filter-options call, and both are
-  // brand-dependent -- switching brand drops any selection the new brand
-  // doesn't have rather than silently querying a year it can't chart.
+  // Years/retailers/categories/fits all come from one filter-options
+  // call, and all are brand-dependent -- switching brand drops any
+  // selection the new brand doesn't have rather than silently querying a
+  // year it can't chart. Fits also depend on the category, so changing
+  // category drops a fit that category doesn't have.
   useEffect(() => {
     let cancelled = false
     setOptionsLoading(true)
-    fetchDashboardFilterOptions(brand)
+    fetchDashboardFilterOptions(brand, undefined, category)
       .then((options) => {
         if (cancelled) return
         setFinancialYears(options.financial_years)
         setStores(options.stores)
         setStore((prev) => (prev && options.stores.includes(prev) ? prev : undefined))
+        setCategories(options.categories)
+        setCategory((prev) => (prev && options.categories.includes(prev) ? prev : undefined))
+        setFits(options.fits)
+        setFit((prev) => (prev && options.fits.includes(prev) ? prev : undefined))
         setSelectedYears((prev) => {
           const stillValid = prev.filter((y) => options.financial_years.includes(y))
           return stillValid.length > 0
@@ -240,7 +250,7 @@ export function L2LPage() {
     return () => {
       cancelled = true
     }
-  }, [brand])
+  }, [brand, category])
 
   const loadChart = useCallback(
     (refresh: boolean) => {
@@ -252,7 +262,7 @@ export function L2LPage() {
       const setBusy = refresh ? setRefreshing : setChartLoading
       setBusy(true)
       setError(null)
-      fetchL2LComparison(brand, selectedYears, store ? { store } : {}, refresh)
+      fetchL2LComparison(brand, selectedYears, { store, category, fit }, refresh)
         .then((data) => {
           if (id === chartRequestId.current) setChart(data)
         })
@@ -263,7 +273,7 @@ export function L2LPage() {
           if (id === chartRequestId.current) setBusy(false)
         })
     },
-    [brand, store, selectedYears],
+    [brand, store, category, fit, selectedYears],
   )
 
   useEffect(() => {
@@ -274,7 +284,7 @@ export function L2LPage() {
   // the new data under the old month's heading -- close it instead.
   useEffect(() => {
     setOpenMonth(null)
-  }, [brand, store, selectedYears])
+  }, [brand, store, category, fit, selectedYears])
 
   const handleChartClick = (params: {
     componentType?: string
@@ -308,6 +318,12 @@ export function L2LPage() {
         stores={stores}
         store={store}
         onStoreChange={setStore}
+        categories={categories}
+        category={category}
+        onCategoryChange={setCategory}
+        fits={fits}
+        fit={fit}
+        onFitChange={setFit}
         financialYears={financialYears}
         selectedYears={selectedYears}
         onSelectedYearsChange={setSelectedYears}

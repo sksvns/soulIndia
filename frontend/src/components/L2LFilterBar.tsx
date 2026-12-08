@@ -9,6 +9,13 @@ interface L2LFilterBarProps {
   stores: string[]
   store: string | undefined
   onStoreChange: (store: string | undefined) => void
+  categories: string[]
+  category: string | undefined
+  onCategoryChange: (category: string | undefined) => void
+  // Already narrowed to the chosen category.
+  fits: string[]
+  fit: string | undefined
+  onFitChange: (fit: string | undefined) => void
   financialYears: string[]
   selectedYears: string[]
   onSelectedYearsChange: (years: string[]) => void
@@ -20,7 +27,8 @@ interface L2LFilterBarProps {
 // thing being compared here, so they stay visible rather than collapsed
 // behind a dropdown. Brand and retailer are both optional; omitted means
 // every brand / every retailer combined, same convention as the
-// Dashboard's own filter bar.
+// Dashboard's own filter bar. Category and Fit likewise (client feedback,
+// 5 Dec); Fit lists only the chosen category's fits.
 export function L2LFilterBar({
   brands,
   brandsLoading,
@@ -29,6 +37,12 @@ export function L2LFilterBar({
   stores,
   store,
   onStoreChange,
+  categories,
+  category,
+  onCategoryChange,
+  fits,
+  fit,
+  onFitChange,
   financialYears,
   selectedYears,
   onSelectedYearsChange,
@@ -56,6 +70,28 @@ export function L2LFilterBar({
           value={store}
           onChange={onStoreChange}
           options={stores.map((s) => ({ label: s, value: s }))}
+        />
+        <Select
+          style={{ width: 180 }}
+          placeholder="Category (all)"
+          allowClear
+          showSearch
+          optionFilterProp="label"
+          loading={optionsLoading}
+          value={category}
+          onChange={onCategoryChange}
+          options={categories.map((c) => ({ label: c, value: c }))}
+        />
+        <Select
+          style={{ width: 220 }}
+          placeholder="Fit (all)"
+          allowClear
+          showSearch
+          optionFilterProp="label"
+          loading={optionsLoading}
+          value={fit}
+          onChange={onFitChange}
+          options={fits.map((f) => ({ label: f, value: f }))}
         />
       </Space>
       <Space wrap size="small">
