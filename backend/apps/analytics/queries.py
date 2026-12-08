@@ -476,6 +476,19 @@ def active_doors(
         return cursor.fetchone()[0]
 
 
+def fit_names(brand_ids: list[int], category: str | None = None) -> list[str]:
+    """Fits with sales behind them, optionally within one category -- the
+    L2L page's Fit dropdown cascades from its Category one."""
+    sql = "SELECT DISTINCT fit FROM mv_fit_perf WHERE brand_id = ANY(%s) AND fit IS NOT NULL"
+    params: list = [brand_ids]
+    if category:
+        sql += " AND category = %s"
+        params.append(category)
+    with connection.cursor() as cursor:
+        cursor.execute(sql + " ORDER BY fit", params)
+        return [row[0] for row in cursor.fetchall()]
+
+
 def dashboard_filter_options(brand_ids: list[int]) -> dict:
     """Distinct values actually present across brand_ids' data, for
     populating the Dashboard's filter dropdowns -- never a static list, so
@@ -738,7 +751,15 @@ def l2l_comparison(
 
     financial_years = sorted(set(financial_years))
     filters = {**(filters or {}), "financial_year": financial_years}
-    where_sql, where_params = build_where("dashboard_category_perf", filters)
+    # mv_category_perf has no fit column, and mv_fit_perf leaves out every
+    # line with no fit (550 of Killer's 23-24 units, all of Kraus) -- so
+    # the fit view only when a fit is actually picked, never otherwise.
+    # Both carry the same financial_year/month_no/store_name/category.
+    if filters.get("fit"):
+        view, columns = "mv_fit_perf", "mv_fit_perf"
+    else:
+        view, columns = "mv_category_perf", "dashboard_category_perf"
+    where_sql, where_params = build_where(columns, filters)
     extra_where = f"AND {where_sql}" if where_sql else ""
     sql = f"""
         SELECT *,
@@ -751,7 +772,7 @@ def l2l_comparison(
                 SUM(net_value) AS net_value,
                 SUM(discount_value) AS discount_value,
                 SUM(quantity) AS quantity
-            FROM mv_category_perf
+            FROM {view}
             WHERE brand_id = ANY(%(brand_ids)s) {extra_where}
             GROUP BY financial_year, month_no
         ) agg

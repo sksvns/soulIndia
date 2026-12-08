@@ -46,10 +46,11 @@ export async function fetchFilterOptions(): Promise<FilterAttribute[]> {
 export async function fetchDashboardFilterOptions(
   brandCode?: string,
   saleSeason?: string,
+  category?: string,
 ): Promise<DashboardFilterOptions> {
   const { data } = await apiClient.get<DashboardFilterOptions>(
     '/analytics/dashboard/filter-options/',
-    { params: { brand_code: brandCode, sale_season: saleSeason } },
+    { params: { brand_code: brandCode, sale_season: saleSeason, category } },
   )
   return data
 }

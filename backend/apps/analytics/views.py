@@ -292,6 +292,11 @@ class DashboardFilterOptionsView(APIView):
         return Response(
             {
                 **queries.dashboard_filter_options(brand_ids),
+                # Narrowed by category when one is passed: L2L's Fit
+                # dropdown cascades from its Category dropdown.
+                "fits": queries.fit_names(
+                    brand_ids, request.query_params.get("category") or None
+                ),
                 "sale_seasons": configured_seasons(brand_ids),
                 "sale_periods": configured_sale_periods(
                     brand_ids, season.strip().upper() if season else None
@@ -460,12 +465,23 @@ class L2LComparisonView(APIView):
     permission_classes = [IsAuthenticated]
 
     @extend_schema(
-        parameters=[*OPTIONAL_BRAND_FILTER_PARAMS, FINANCIAL_YEARS_PARAM, REFRESH_PARAM]
+        parameters=[
+            *OPTIONAL_BRAND_FILTER_PARAMS,
+            FINANCIAL_YEARS_PARAM,
+            OpenApiParameter("fit", str),
+            REFRESH_PARAM,
+        ]
     )
     def get(self, request):
         brand_ids, brand_code = _resolve_optional_brand_ids(request)
         filters = _parse_filters(request)
         filters.pop("financial_year", None)
+        # Parsed here, not in FILTER_PARAM_NAMES: only L2L can serve a fit
+        # filter, and the shared list's other views would silently ignore
+        # it under a fit label.
+        fit = request.query_params.get("fit")
+        if fit:
+            filters["fit"] = fit
         years_param = request.query_params.get("financial_years", "")
         financial_years = sorted({y for y in years_param.split(",") if y})
         cache_filters = {**filters, "financial_years": financial_years}
