@@ -64,12 +64,16 @@ urlpatterns = [
     path(
         "trends/categories/", views.CategoryTrendView.as_view(), name="analytics-trends-categories"
     ),
+    path(
+        "purchases/detail/", views.PurchaseDetailView.as_view(), name="analytics-purchases-detail"
+    ),
     path("purchases/", views.PurchaseSummaryView.as_view(), name="analytics-purchases"),
     path(
         "purchases/filter-options/",
         views.PurchaseFilterOptionsView.as_view(),
         name="analytics-purchases-filter-options",
     ),
+    path("sales/detail/", views.SalesDetailView.as_view(), name="analytics-sales-detail"),
     path("sales/", views.SalesSummaryView.as_view(), name="analytics-sales"),
     path(
         "sales/filter-options/",

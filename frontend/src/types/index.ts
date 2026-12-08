@@ -535,6 +535,27 @@ export interface RegisterSummary {
   cached_at: string
 }
 
+// One period, or one category / retailer, on a register page: the
+// movement and its returns side by side. Returns are signed as stored,
+// i.e. negative.
+export interface RegisterDetailRow extends RegisterTotals {
+  label: string
+  returned_quantity: number
+  returned_net_value: number
+  // Retailer rankings only.
+  city?: string | null
+}
+
+export interface RegisterDetail {
+  granularity: DashboardGranularity
+  breakdown: RegisterDetailRow[]
+  ranking: RegisterDetailRow[]
+  ranking_by: 'category' | 'party'
+  brand_code: string | null
+  cache_hit: boolean
+  cached_at: string
+}
+
 // Each register section's own filters. date_from/date_to are the bill
 // date, YYYY-MM-DD, inclusive.
 export interface RegisterFilters {
