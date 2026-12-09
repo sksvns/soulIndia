@@ -15,6 +15,7 @@ from apps.masterdata.models import BrandUploadConfig, DimBrand, DocumentType
 from . import storage
 from .loader import DataAlterationNotPermitted, delete_by_filter, months_with_data, preview_delete
 from .models import UploadBatch
+from .order_loader import normalize_order_season
 from .permissions import DjangoModelPermissionsIncludingView
 from .serializers import UploadBatchSerializer
 from .tasks import process_upload_batch
@@ -40,6 +41,10 @@ UPLOAD_REQUEST_SERIALIZER = inline_serializer(
                 "What kind of file this is. Omitted means tertiary sales, "
                 "which is what every Phase 1 upload is."
             ),
+        ),
+        "season": serializers.CharField(
+            required=False,
+            help_text="Order sheets only, and required for them: the season, e.g. AW26.",
         ),
     },
 )
@@ -193,6 +198,9 @@ def _intake_upload(request):
     # Omitted means tertiary sales: every Phase 1 client sends no such field,
     # and their uploads have to keep working untouched.
     document_type = request.data.get("document_type") or DocumentType.TERTIARY_SALES
+    # An order sheet does not say which season it is for, and the season is
+    # what a re-upload replaces, so it has to be named. Ignored otherwise.
+    season = normalize_order_season(request.data.get("season"))
 
     if document_type not in DocumentType.values:
         return None, Response(
@@ -234,6 +242,12 @@ def _intake_upload(request):
         active=True,
     )
 
+    if document_type == DocumentType.ORDER and not season:
+        return None, Response(
+            {"detail": "season is required for an order sheet, e.g. AW26"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
     object_key = storage.build_upload_key(
         brand.brand_code, product_line, uploaded_file.name, document_type
     )
@@ -246,6 +260,7 @@ def _intake_upload(request):
         file_name=uploaded_file.name,
         object_key=object_key,
         status=UploadBatch.Status.RECEIVED,
+        season=season if document_type == DocumentType.ORDER else None,
     )
     return batch, None
 

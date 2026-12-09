@@ -29,13 +29,14 @@ from django.utils import timezone
 
 from apps.analytics import cache as analytics_cache
 from apps.analytics.materialized_views import refresh_all
-from apps.masterdata.models import DimBrand, DocumentType
+from apps.masterdata.models import DimBrand, DocumentType, PartyType
 
 from . import dimension_resolver, storage
 from .dimension_resolver import normalize_party_name
 from .error_report import build_error_report_csv
 from .loader import DataAlterationNotPermitted, load_batch
 from .models import UploadBatch
+from .order_loader import load_order_batch
 from .pipeline import parse_map_validate
 from .register_loader import load_register_batch, spec_for
 from .validation import IngestionError
@@ -58,7 +59,10 @@ def run_backfill_pipeline(brand, config, fileobj, filename: str) -> BackfillResu
 
     if valid_rows:
         spec = spec_for(config.document_type)
-        if spec is None:
+        if config.document_type == DocumentType.ORDER:
+            # An order is placed by the retailer the sales register bills.
+            _resolve_register_dimensions(brand, PartyType.RETAILER, valid_rows)
+        elif spec is None:
             store_ids = dimension_resolver.resolve_stores(brand, valid_rows)
             product_ids = dimension_resolver.resolve_products(brand, valid_rows)
             for row in valid_rows:
@@ -66,7 +70,7 @@ def run_backfill_pipeline(brand, config, fileobj, filename: str) -> BackfillResu
                 row["product_id"] = product_ids[row["barcode"]]
         else:
             for document_type, rows in route_register_rows(config, valid_rows).items():
-                _resolve_register_dimensions(brand, spec_for(document_type), rows)
+                _resolve_register_dimensions(brand, spec_for(document_type).party_type, rows)
 
     return BackfillResult(
         valid_rows=valid_rows,
@@ -136,8 +140,9 @@ def _load_registers(batch, rows: list[dict]) -> list[dict]:
     return slices
 
 
-def _resolve_register_dimensions(brand, spec, rows: list[dict]) -> None:
-    """Parties and products for a register, resolved per brand.
+def _resolve_register_dimensions(brand, party_type, rows: list[dict]) -> None:
+    """Parties and products for a register or an order sheet, resolved
+    per brand.
 
     Parties and products are both brand-scoped, and a register can carry
     several brands at once. A row's own brand_id wins; rows without one
@@ -150,7 +155,7 @@ def _resolve_register_dimensions(brand, spec, rows: list[dict]) -> None:
     brands = {b.brand_id: b for b in DimBrand.objects.filter(brand_id__in=by_brand)}
     for brand_id, brand_rows in by_brand.items():
         row_brand = brands[brand_id]
-        party_ids = dimension_resolver.resolve_parties(row_brand, spec.party_type, brand_rows)
+        party_ids = dimension_resolver.resolve_parties(row_brand, party_type, brand_rows)
         product_ids = dimension_resolver.resolve_products(row_brand, brand_rows)
         for row in brand_rows:
             row["brand_id"] = brand_id
@@ -197,9 +202,13 @@ def execute_backfill(batch: UploadBatch) -> BackfillResult:
         batch.save(update_fields=["status", "error_count", "error_report_key", "finished_at"])
         return result
 
-    spec = spec_for(batch.config.document_type)
+    document_type = batch.config.document_type
+    spec = spec_for(document_type)
+    is_order = document_type == DocumentType.ORDER
     try:
-        if spec is None:
+        if is_order:
+            slices = load_order_batch(batch, result.valid_rows)
+        elif spec is None:
             slices = load_batch(batch, result.valid_rows)
         else:
             slices = _load_registers(batch, result.valid_rows)
@@ -224,7 +233,7 @@ def execute_backfill(batch: UploadBatch) -> BackfillResult:
     # changes none of them, and refreshing all five concurrently is the
     # slowest step of a load. The cache is still busted, since the Dashboard
     # sections for these tiers read live and are cached per brand.
-    if spec is None:
+    if spec is None and not is_order:
         refresh_all()
     # Every brand the file actually touched, not just the one picked at
     # upload -- a Killer register also changes Junior Killer's numbers, and

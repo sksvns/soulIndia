@@ -14,12 +14,15 @@ export async function uploadFile(
   brandCode: string,
   productLine: string,
   documentType?: DocumentType,
+  // Order sheets only, and required for them: the season the sheet is for.
+  season?: string,
 ): Promise<UploadBatch> {
   const form = new FormData()
   form.append('file', file)
   form.append('brand_code', brandCode)
   form.append('product_line', productLine)
   if (documentType) form.append('document_type', documentType)
+  if (season) form.append('season', season)
   const { data } = await apiClient.post<UploadBatch>('/ingestion/uploads/', form)
   return data
 }

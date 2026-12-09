@@ -12,7 +12,8 @@ def test_seed_upload_configs_loads_killer_and_pepe():
 
     call_command("seed_upload_configs", stdout=StringIO())
 
-    # Five Phase 1 sell-through configs, plus Killer's and Pepe's two registers each.
+    # Five Phase 1 sell-through configs, Killer's and Pepe's two registers each, and
+    # Pepe's order sheet.
     assert BrandUploadConfig.objects.filter(document_type="tertiary_sales").count() == 5
     assert BrandUploadConfig.objects.filter(document_type="primary_purchase").count() == 2
     assert BrandUploadConfig.objects.filter(document_type="secondary_sales").count() == 2
@@ -49,7 +50,7 @@ def test_seed_upload_configs_is_idempotent():
     call_command("seed_upload_configs", stdout=StringIO())
     call_command("seed_upload_configs", stdout=StringIO())
 
-    assert BrandUploadConfig.objects.count() == 9
+    assert BrandUploadConfig.objects.count() == 10
 
 
 @pytest.mark.django_db

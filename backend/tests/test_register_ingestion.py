@@ -372,7 +372,9 @@ def test_rows_carrying_their_own_brand_land_in_that_brands_partition(
     result.valid_rows[1]["brand_id"] = junior.brand_id
     from apps.ingestion.backfill import _resolve_register_dimensions
 
-    _resolve_register_dimensions(killer, spec_for(DocumentType.PRIMARY_PURCHASE), result.valid_rows)
+    _resolve_register_dimensions(
+        killer, spec_for(DocumentType.PRIMARY_PURCHASE).party_type, result.valid_rows
+    )
     batch = UploadBatch.objects.create(
         brand=killer,
         config=purchase_config,

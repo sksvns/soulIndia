@@ -9,6 +9,7 @@ import {
   Space,
   Alert,
   Descriptions,
+  Input,
 } from 'antd'
 import { UploadOutlined, DownloadOutlined, InboxOutlined } from '@ant-design/icons'
 import { isAxiosError } from 'axios'
@@ -56,6 +57,7 @@ export function UploadPage() {
   const [brandCode, setBrandCode] = useState<string | undefined>(undefined)
   const [productLine, setProductLine] = useState<string | undefined>(undefined)
   const [documentType, setDocumentType] = useState<DocumentType | undefined>(undefined)
+  const [season, setSeason] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
@@ -87,12 +89,24 @@ export function UploadPage() {
     ? documentType
     : documentTypeOptions[0]?.value
 
+  // An order sheet does not say which season it is for, and the season is
+  // what a re-upload of it replaces -- so it has to be named.
+  const isOrder = effectiveDocumentType === 'order'
+  const seasonMissing = isOrder && !season.trim()
+
   const handleSubmit = async () => {
     if (!file || !brandCode || !productLine) return
     if (needsDocumentType && !documentType) return
+    if (seasonMissing) return
     setSubmitError(null)
     try {
-      await startUpload(file, brandCode, productLine, effectiveDocumentType)
+      await startUpload(
+        file,
+        brandCode,
+        productLine,
+        effectiveDocumentType,
+        isOrder ? season.trim() : undefined,
+      )
     } catch (err) {
       const detail = isAxiosError(err) ? err.response?.data?.detail : undefined
       setSubmitError(detail || 'Upload failed to start -- check the file and try again.')
@@ -155,7 +169,21 @@ export function UploadPage() {
               />
             </div>
           )}
+          {isOrder && (
+            <Input
+              style={{ width: 200 }}
+              placeholder="Season, e.g. AW26"
+              value={season}
+              onChange={(e) => setSeason(e.target.value)}
+              status={seasonMissing && file ? 'error' : undefined}
+            />
+          )}
         </Space>
+        {isOrder && (
+          <Typography.Text type="secondary">
+            Uploading a season's order sheet replaces every order already loaded for that season.
+          </Typography.Text>
+        )}
 
         <AntUpload.Dragger
           accept=".csv,.xlsx,.xls,.xlsb"
@@ -173,7 +201,13 @@ export function UploadPage() {
         <Button
           type="primary"
           icon={<UploadOutlined />}
-          disabled={!file || !brandCode || !productLine || (needsDocumentType && !documentType)}
+          disabled={
+            !file ||
+            !brandCode ||
+            !productLine ||
+            (needsDocumentType && !documentType) ||
+            seasonMissing
+          }
           loading={uploading}
           onClick={handleSubmit}
         >

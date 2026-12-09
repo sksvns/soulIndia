@@ -437,6 +437,8 @@ export interface UploadBatch {
   slices: unknown[]
   error_report_key: string | null
   failure_reason: string | null
+  // Order uploads only: the season the sheet was loaded as.
+  season: string | null
   started_at: string | null
   finished_at: string | null
   created_at: string
