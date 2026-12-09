@@ -11,7 +11,7 @@ from rest_framework.views import APIView
 from apps.masterdata.models import AttributeRegistry, DimBrand
 from apps.masterdata.sale_periods import configured_sale_periods, configured_seasons
 
-from . import cache, queries, register_queries
+from . import cache, order_variance, queries, register_queries
 from .queries import METRIC_COLUMNS, TREND_DIMENSIONS
 
 # Query param name -> whether comma-separated values mean a multi-select
@@ -1273,6 +1273,95 @@ class ReturnsReportView(APIView):
                 **data,
                 "tier": tier,
                 "by": by,
+                "brand_code": brand_code,
+                "cache_hit": cache_hit,
+                "cached_at": cached_at,
+            }
+        )
+
+
+# What each tier's rows can be grouped by. The primary tier has no
+# retailer: the order on the brand is the retailers' orders summed.
+VARIANCE_GROUPINGS = {
+    "primary": ("category", "brand", "ean"),
+    "secondary": ("category", "brand", "party", "ean"),
+}
+
+
+class OrdersVsDispatchView(APIView):
+    """Orders vs dispatch for a season (client requirements: "what % of
+    dispatch is complete compared to orders given for a particular
+    season", dispatched-but-never-ordered, mismatched EANs identifiable).
+    Primary: the season's orders against purchases; secondary: each
+    retailer's order against what it was sold. See
+    apps.analytics.order_variance for the scope rules."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        parameters=[
+            *REGISTER_FILTER_PARAMS,
+            OpenApiParameter("tier", str, enum=sorted(VARIANCE_GROUPINGS)),
+            OpenApiParameter("by", str, enum=sorted(order_variance.GROUPINGS)),
+            OpenApiParameter("outcome", str, enum=list(order_variance.OUTCOMES)),
+            REFRESH_PARAM,
+        ]
+    )
+    def get(self, request):
+        tier = request.query_params.get("tier", "primary")
+        if tier not in VARIANCE_GROUPINGS:
+            return Response(
+                {"detail": f"tier must be one of {sorted(VARIANCE_GROUPINGS)}"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        by = request.query_params.get("by", "category")
+        groupings = VARIANCE_GROUPINGS[tier]
+        if by not in groupings:
+            return Response(
+                {"detail": f"the {tier} tier can be grouped by {', '.join(groupings)}"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        outcome = request.query_params.get("outcome") or None
+        if outcome and outcome not in order_variance.OUTCOMES:
+            return Response(
+                {"detail": f"outcome must be one of {list(order_variance.OUTCOMES)}"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        brand_ids, brand_code = _resolve_optional_brand_ids(request)
+        filters, error = _parse_register_filters(request)
+        if error:
+            return error
+        if outcome:
+            filters["outcome"] = outcome
+        seasons = order_variance.order_seasons(brand_ids)
+        season = (request.query_params.get("season") or "").strip().upper() or (
+            seasons[0] if seasons else None
+        )
+        if season is None:
+            return Response(
+                {"rows": [], "total": None, "season": None, "seasons": [], "tier": tier, "by": by}
+            )
+
+        def compute():
+            return order_variance.order_variance(tier, brand_ids, season, filters, by)
+
+        if brand_code:
+            data, cache_hit, cached_at = cache.get_or_compute(
+                brand_ids[0],
+                "order_variance",
+                {**filters, "tier": tier, "by": by, "season": season},
+                compute,
+                force_refresh=_force_refresh(request),
+            )
+        else:
+            data, cache_hit, cached_at = compute(), False, timezone.now().isoformat()
+        return Response(
+            {
+                **data,
+                "tier": tier,
+                "by": by,
+                "season": season,
+                "seasons": seasons,
                 "brand_code": brand_code,
                 "cache_hit": cache_hit,
                 "cached_at": cached_at,

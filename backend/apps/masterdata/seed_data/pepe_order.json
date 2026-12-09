@@ -130,7 +130,13 @@
       "The season is not in the sheet -- this one is AW26 by its file name -- so it is named at upload and is the unit a re-upload replaces: every order line of that brand and season.",
       "party_name is VLOOKUP, the retailer as the sales register names it, filled by the client's NAME CORRECTION sheet; 23 of its 25 names match the SECONDARY sheet's Party Name. The other two: PEPE JEANS - SOUL INDIA - BUFFER (Soul India's own buffer stock, part of the brand order but no retailer's) and BOMBAY DRESSES - BEGUSARAI (ordered, nothing sold yet). STORE CODE -- the sheet's own label, 37 of them -- is kept in extra.",
       "Brand by GENDER (Boys is Pepe Kids), the same first rule as the PURCHASE and SECONDARY sheets, so an EAN is under one brand in all three.",
-      "(STORE CODE, EAN) repeats 248 times; every line is kept and the variance sums them."
-    ]
+      "(STORE CODE, EAN) repeats 248 times; every line is kept and the variance sums them.",
+      "own_stock: PEPE JEANS - SOUL INDIA - BUFFER is Soul India ordering its own buffer stock -- 13,168 of the 39,446 units. It is part of the order on the brand (primary tier) but no retailer's order, so its lines are tagged own_stock and the secondary tier leaves them out; counted there, retailer fulfilment reads 58% instead of 87%."
+    ],
+    "own_stock": {
+      "party_contains": [
+        "BUFFER"
+      ]
+    }
   }
 }
