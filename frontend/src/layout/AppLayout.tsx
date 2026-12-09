@@ -12,6 +12,7 @@ import {
   UserOutlined,
   LogoutOutlined,
   RollbackOutlined,
+  SwapOutlined,
 } from '@ant-design/icons'
 import { useAuth } from '../auth/AuthContext'
 import { FilterProvider } from '../filters/FilterContext'
@@ -34,6 +35,7 @@ const NAV_ITEMS = [
   { key: '/dashboard/sales', label: childLabel('Sales') },
   { key: '/dashboard/tertiary', label: childLabel('Tertiary') },
   { key: '/l2l', label: childLabel('L2L') },
+  { key: '/orders-vs-dispatch', icon: <SwapOutlined />, label: 'Orders vs Dispatch' },
   { key: '/returns', icon: <RollbackOutlined />, label: 'Returns' },
   { key: '/stores', icon: <ShopOutlined />, label: 'Stores' },
   { key: '/categories', icon: <AppstoreOutlined />, label: 'Categories' },
@@ -124,6 +126,7 @@ export function AppLayout() {
                 '/dashboard/sales',
                 '/dashboard/tertiary',
                 '/returns',
+                '/orders-vs-dispatch',
                 '/stores',
                 '/categories',
                 '/subcategories',

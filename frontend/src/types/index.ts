@@ -665,3 +665,60 @@ export interface ReturnsReport {
   cache_hit: boolean
   cached_at: string
 }
+
+// Orders vs Dispatch. Every comparison is made per EAN (primary) or per
+// retailer x EAN (secondary) and then summed, so short and over are
+// reported apart rather than netting out inside % Dispatch.
+export type VarianceTier = 'primary' | 'secondary'
+export type VarianceGrouping = 'category' | 'brand' | 'party' | 'ean'
+export type VarianceOutcome = 'complete' | 'short' | 'nothing' | 'not_ordered'
+
+export interface VarianceMeasures {
+  ordered: number
+  // Against an order; never-ordered dispatch is in not_ordered.
+  dispatched: number
+  short: number
+  over: number
+  not_ordered: number
+  returned: number
+  dispatch_pct: number | null
+  return_pct_of_ordered: number | null
+  return_pct_of_dispatched: number | null
+  complete_lines: number
+  short_lines: number
+  nothing_lines: number
+  not_ordered_lines: number
+}
+
+export interface VarianceRow extends VarianceMeasures {
+  label: string
+  // EAN rows only.
+  article_code?: string | null
+  size?: string | null
+  color?: string | null
+  category?: string | null
+  outcome?: VarianceOutcome
+}
+
+export interface VarianceReport {
+  rows: VarianceRow[]
+  // null when no orders have been loaded at all.
+  total: VarianceMeasures | null
+  tier: VarianceTier
+  by: VarianceGrouping
+  season: string | null
+  seasons: string[]
+  brand_code?: string | null
+  cache_hit?: boolean
+  cached_at?: string
+}
+
+export interface VarianceFilters {
+  season?: string
+  category?: string
+  party?: string
+  business_type?: string
+  outcome?: VarianceOutcome
+  date_from?: string
+  date_to?: string
+}
