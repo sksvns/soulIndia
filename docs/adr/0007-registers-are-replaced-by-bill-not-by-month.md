@@ -80,3 +80,20 @@ October**. Half-month files make it worse: a 1-14 Oct file would wipe out the
   the lines is not the range the file is complete for.
 - **Replace by upload batch** -- rejected; the same bill re-exported in a
   different file would be loaded twice.
+
+## Amendment, 2026-12-09: a bill is identified across the brands a file carries
+
+The correction unit was `(brand, party, bill_no)`. That breaks when the
+rule that assigns a line's brand changes between uploads. Pepe's sales
+moved from a gender rule to the client's invoice-series rule (SIPS / SIPSR
+men's, SIPKS / SIPKSR boys'). Re-uploading then re-filed 2,332 SIPS lines
+from Pepe Kids to Pepe. The old Pepe Kids copies were never deleted, so
+they were counted twice. `DimParty` rows are per brand, so the same
+retailer's bill under two brands also has two party ids.
+
+A bill is now **(party name, bill_no), under any brand the upload's config
+can carry**: the upload's brand plus every brand its `brand_from` rules
+name (Killer files carry Junior Killer, Pepe's carry Pepe Kids). Loading a
+batch deletes every row of each of its bills across those brands, then
+inserts. The ADR-0003 conflict check matches the same way. Everything else
+in this decision stands.

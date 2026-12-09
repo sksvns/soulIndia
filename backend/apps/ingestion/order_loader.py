@@ -19,19 +19,11 @@ never gated.
 from django.db import transaction
 from django.db.models import Count
 
-from apps.masterdata.models import DimBrand
-
 from . import dimension_resolver
+from .brands import brands_covered
 from .loader import _audit_and_require_permission
 from .models import DataAlterationAudit, FactOrder
 from .register_loader import _extra
-
-
-def _brands_covered(batch) -> set[int]:
-    rules = batch.config.validation_rules.get("brand_from") or []
-    rules = rules if isinstance(rules, list) else [rules]
-    codes = {batch.brand.brand_code} | {code for rule in rules for code in rule["values"].values()}
-    return set(DimBrand.objects.filter(brand_code__in=codes).values_list("brand_id", flat=True))
 
 
 def normalize_order_season(raw) -> str | None:
@@ -77,7 +69,7 @@ def load_order_batch(batch, rows: list[dict]) -> list[dict]:
         row["own_stock"] = any(needle in name for needle in own_stock)
     season_id = dimension_resolver.resolve_seasons(rows)[season_code]
 
-    brand_ids = _brands_covered(batch)
+    brand_ids = brands_covered(batch)
     existing = (
         FactOrder.objects.filter(brand_id__in=brand_ids, season_id=season_id)
         .values("brand_id")

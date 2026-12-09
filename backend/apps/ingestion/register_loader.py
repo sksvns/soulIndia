@@ -32,6 +32,8 @@ from psycopg.types.json import Jsonb
 from apps.masterdata.models import DocumentType, PartyType
 
 from . import dimension_resolver
+from .brands import brands_covered
+from .dimension_resolver import normalize_party_name
 from .loader import _audit_and_require_permission
 from .models import DataAlterationAudit
 from .partitioning import ensure_financial_year_partition, fy_start_year
@@ -102,27 +104,35 @@ def _row_brand_id(row: dict, default_brand_id: int) -> int:
     return row.get("brand_id") or default_brand_id
 
 
-def find_conflicting_bills(spec: RegisterSpec, documents: set[tuple]) -> list[dict]:
-    """Bills in this batch that already have rows loaded -- replacing them
-    is an alteration of existing data (ADR-0003), not a fresh load. One
-    query for the whole batch."""
+def find_conflicting_bills(
+    spec: RegisterSpec, brand_ids: set[int], documents: set[tuple]
+) -> list[dict]:
+    """Bills in this batch that already have rows loaded, under any brand
+    the file can carry -- replacing them is an alteration of existing data
+    (ADR-0003), not a fresh load. One query for the whole batch.
+
+    documents: {(party_name, bill_no)}. Matched by the party's name, not
+    its id, because DimParty rows are per brand: the same retailer's bill
+    filed under Pepe Kids last time and Pepe this time is one bill."""
     if not documents:
         return []
-    brand_ids, party_ids, bill_nos = (list(col) for col in zip(*documents))
+    party_names, bill_nos = (list(col) for col in zip(*documents))
     with connection.cursor() as cursor:
         cursor.execute(
             f"""
-            SELECT t.brand_id, t.party_id, t.bill_no, COUNT(*)
+            SELECT tp.party_name, t.bill_no, COUNT(*)
             FROM {spec.table} t
-            JOIN unnest(%s::bigint[], %s::bigint[], %s::text[]) AS d(brand_id, party_id, bill_no)
-              ON t.brand_id = d.brand_id AND t.party_id = d.party_id AND t.bill_no = d.bill_no
-            GROUP BY t.brand_id, t.party_id, t.bill_no
+            JOIN dim_party tp ON tp.party_id = t.party_id
+            JOIN unnest(%s::text[], %s::text[]) AS d(party_name, bill_no)
+              ON tp.party_name = d.party_name AND t.bill_no = d.bill_no
+            WHERE t.brand_id = ANY(%s)
+            GROUP BY tp.party_name, t.bill_no
             """,
-            [brand_ids, party_ids, bill_nos],
+            [party_names, bill_nos, list(brand_ids)],
         )
         return [
-            {"brand_id": b, "party_id": p, "bill_no": n, "existing_row_count": c}
-            for b, p, n, c in cursor.fetchall()
+            {"party_name": p, "bill_no": n, "existing_row_count": c}
+            for p, n, c in cursor.fetchall()
         ]
 
 
@@ -195,9 +205,10 @@ def load_register_batch(batch, rows: list[dict], spec: RegisterSpec) -> list[dic
         return []
 
     default_brand_id = batch.brand_id
-    documents = {(_row_brand_id(r, default_brand_id), r["party_id"], r["bill_no"]) for r in rows}
+    covered = brands_covered(batch)
+    documents = {(normalize_party_name(r["party_name"]), r["bill_no"]) for r in rows}
 
-    conflicts = find_conflicting_bills(spec, documents)
+    conflicts = find_conflicting_bills(spec, covered, documents)
     if conflicts:
         _audit_and_require_permission(
             batch.uploaded_by,
@@ -226,13 +237,19 @@ def load_register_batch(batch, rows: list[dict], spec: RegisterSpec) -> list[dic
                     copy.write_row(
                         _staging_row(row, default_brand_id, batch.batch_id, date_ids, season_ids)
                     )
+            # The bill is (party name, bill number) under any brand the file
+            # can carry -- see find_conflicting_bills -- so a bill whose rows
+            # land under a different brand this time leaves nothing behind.
             cursor.execute(
                 f"""
                 DELETE FROM {spec.table} t
-                USING (SELECT DISTINCT brand_id, party_id, bill_no FROM {staging}) d
-                WHERE t.brand_id = d.brand_id AND t.party_id = d.party_id
-                  AND t.bill_no = d.bill_no
-                """
+                USING dim_party tp,
+                      (SELECT DISTINCT s.bill_no, sp.party_name
+                       FROM {staging} s JOIN dim_party sp ON sp.party_id = s.party_id) d
+                WHERE tp.party_id = t.party_id AND tp.party_name = d.party_name
+                  AND t.bill_no = d.bill_no AND t.brand_id = ANY(%s)
+                """,
+                [list(covered)],
             )
             cursor.execute(
                 f"INSERT INTO {spec.table} ({', '.join(COLUMNS)}) "

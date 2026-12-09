@@ -137,6 +137,21 @@ def test_secondary_matches_each_retailer_to_its_own_order(loaded):
 
 
 @pytest.mark.django_db
+def test_boys_goods_on_a_mens_invoice_still_fill_the_kids_order(loaded):
+    """...610717 is ordered under Pepe Kids (gender Boys) but billed on a
+    men's SIPS invoice, so it is Pepe's sale (client, 9 Dec). Viewing Pepe
+    Kids alone, the sale still counts against its order."""
+    kids = list(DimBrand.objects.filter(brand_code="PEPE_KIDS").values_list("brand_id", flat=True))
+
+    rows = _by_label(order_variance("secondary", kids, "AW26", {}, "ean"))
+
+    boys = rows["8905875610717"]
+    assert (boys["ordered"], boys["dispatched"], boys["short"]) == (3, 2, 1)
+    assert rows["8905875610724"]["not_ordered"] == 1  # a SIPKS sale, never ordered
+    assert "8905875483069" not in rows  # Pepe's line, not asked for
+
+
+@pytest.mark.django_db
 def test_own_buffer_stock_is_the_brands_order_not_a_retailers(loaded):
     """Soul India's buffer order counts against the brand -- it was asked
     for -- but no retailer placed it, so it is not a retailer shortfall.
