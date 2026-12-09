@@ -5,6 +5,9 @@ drf-spectacular==0.27.2
 psycopg[binary]==3.2.3
 redis==5.2.1
 celery==5.4.0
+# Pinned: celery allows any kombu 5.x, and kombu 5.7 refuses redis-py
+# below 6.1. An unpinned rebuild took 5.7.0 and the worker crash-looped.
+kombu==5.6.2
 gunicorn==23.0.0
 boto3==1.35.74
 pandas==2.2.3
