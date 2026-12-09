@@ -294,9 +294,7 @@ class DashboardFilterOptionsView(APIView):
                 **queries.dashboard_filter_options(brand_ids),
                 # Narrowed by category when one is passed: L2L's Fit
                 # dropdown cascades from its Category dropdown.
-                "fits": queries.fit_names(
-                    brand_ids, request.query_params.get("category") or None
-                ),
+                "fits": queries.fit_names(brand_ids, request.query_params.get("category") or None),
                 "sale_seasons": configured_seasons(brand_ids),
                 "sale_periods": configured_sale_periods(
                     brand_ids, season.strip().upper() if season else None
@@ -1046,6 +1044,11 @@ REGISTER_FILTER_PARAMS = [
     OpenApiParameter("season", str, description="e.g. AW26, CORE"),
     OpenApiParameter("category", str),
     OpenApiParameter("party", str, description="retailer name (Sales section only)"),
+    OpenApiParameter(
+        "business_type",
+        str,
+        description="SIS, NEW SIS, MBO, TOI, or UNLISTED (Sales section only)",
+    ),
     OpenApiParameter("date_from", str, description="bill date, YYYY-MM-DD, inclusive"),
     OpenApiParameter("date_to", str, description="bill date, YYYY-MM-DD, inclusive"),
 ]
@@ -1057,6 +1060,9 @@ def _parse_register_filters(request) -> tuple[dict, Response | None]:
         raw = request.query_params.get(name)
         if raw:
             filters[name] = raw.strip()
+    raw_type = request.query_params.get("business_type")
+    if raw_type:
+        filters["business_type"] = " ".join(raw_type.split()).upper()
     raw_month = request.query_params.get("month")
     if raw_month:
         try:

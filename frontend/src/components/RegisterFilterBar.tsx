@@ -8,6 +8,7 @@ const EMPTY_OPTIONS: RegisterFilterOptions = {
   seasons: [],
   categories: [],
   parties: [],
+  business_types: [],
   date_min: null,
   date_max: null,
 }
@@ -72,6 +73,20 @@ export function RegisterFilterBar({
           value={filters.party}
           onChange={(v) => onFilterChange('party', v)}
           options={options.parties.map((name) => ({ label: name, value: name }))}
+        />
+      )}
+      {options.business_types.length > 0 && (
+        <Select
+          style={{ width: 190 }}
+          placeholder="Business type"
+          allowClear
+          loading={optionsLoading}
+          value={filters.business_type}
+          onChange={(v) => onFilterChange('business_type', v)}
+          options={options.business_types.map((t) => ({
+            label: t === 'UNLISTED' ? 'Not in dealer list' : t,
+            value: t,
+          }))}
         />
       )}
       <Select

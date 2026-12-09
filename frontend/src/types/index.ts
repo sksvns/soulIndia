@@ -570,19 +570,70 @@ export interface RegisterFilters {
   category?: string
   // Sales only: the retailer's normalised name.
   party?: string
+  // Sales only: SIS / NEW SIS / MBO / TOI from the dealer list, or
+  // UNLISTED for a retailer the list has no type for under this brand.
+  business_type?: string
   date_from?: string
   date_to?: string
 }
 
 // The filters a register section owns itself, just above its data. Brand
 // and dates come from the Dashboard's universal filters.
-export type RegisterSectionFilters = Pick<RegisterFilters, 'season' | 'category' | 'party'>
+export type RegisterSectionFilters = Pick<
+  RegisterFilters,
+  'season' | 'category' | 'party' | 'business_type'
+>
 
 export interface RegisterFilterOptions {
   financial_years: string[]
   seasons: string[]
   categories: string[]
   parties: string[]
+  // Sales only; empty on Purchase.
+  business_types: string[]
   date_min: string | null
   date_max: string | null
+}
+
+// The dealer master (Setup > Dealers). Business type is per brand: one
+// shop can be SIS for Killer and MBO for Pepe. Kept as the client's list
+// has them -- what TOI and NEW SIS mean is still to be confirmed.
+export type BusinessType = 'SIS' | 'NEW SIS' | 'MBO' | 'TOI'
+
+export interface DealerBrandType {
+  brand_code: string
+  business_type: BusinessType
+}
+
+export interface Dealer {
+  dealer_id: number
+  name: string
+  // The name as the ERP writes it on bills; what links a dealer to the
+  // sales register. Blank means the dealer's own name is used.
+  erp_name: string | null
+  match_name: string
+  city: string | null
+  mobile: string | null
+  gst_no: string | null
+  address: string | null
+  dealer_code: string | null
+  brand_types: DealerBrandType[]
+  updated_at: string
+}
+
+export type DealerInput = Omit<Dealer, 'dealer_id' | 'match_name' | 'updated_at'>
+
+export interface DealerImportResult {
+  created: number
+  updated: number
+  unchanged: number
+  rejected: { row: number; reason: string }[]
+}
+
+// Billed on the sales register but not on the dealer list.
+export interface UnlistedRetailer {
+  party_name: string
+  city: string | null
+  brands: string[]
+  quantity: number
 }

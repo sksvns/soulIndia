@@ -2,7 +2,15 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
-from .models import BrandGrossEarningRate, BrandSalePeriod, BrandUploadConfig, DimBrand
+from .models import (
+    BrandGrossEarningRate,
+    BrandSalePeriod,
+    BrandUploadConfig,
+    BusinessType,
+    Dealer,
+    DealerBrand,
+    DimBrand,
+)
 
 
 class DimBrandSerializer(serializers.ModelSerializer):
@@ -119,3 +127,79 @@ class BrandSalePeriodSerializer(serializers.ModelSerializer):
             setattr(instance, field, value)
         instance.save()
         return instance
+
+
+class DealerBrandSerializer(serializers.Serializer):
+    brand_code = serializers.SlugRelatedField(
+        source="brand", slug_field="brand_code", queryset=DimBrand.objects.all()
+    )
+    business_type = serializers.ChoiceField(choices=BusinessType.choices)
+
+
+class DealerSerializer(serializers.ModelSerializer):
+    """One dealer and its business type per brand.
+
+    brand_types is replaced whole on write when sent: the form always
+    sends every brand it shows, and a brand left out means the dealer no
+    longer carries it. Omitted entirely (a partial update of, say, the
+    mobile number), the links are left alone.
+    """
+
+    brand_types = DealerBrandSerializer(many=True, required=False)
+
+    class Meta:
+        model = Dealer
+        fields = [
+            "dealer_id",
+            "name",
+            "erp_name",
+            "match_name",
+            "city",
+            "mobile",
+            "gst_no",
+            "address",
+            "dealer_code",
+            "brand_types",
+            "updated_at",
+        ]
+        read_only_fields = ["match_name", "updated_at"]
+
+    def validate(self, attrs):
+        name = attrs.get("name", getattr(self.instance, "name", None))
+        if not name or not name.strip():
+            raise serializers.ValidationError({"name": "Name is required."})
+        erp_name = attrs.get("erp_name", getattr(self.instance, "erp_name", None))
+        match_name = Dealer.match_name_for(name, erp_name)
+        clash = Dealer.objects.filter(match_name=match_name)
+        if self.instance is not None:
+            clash = clash.exclude(pk=self.instance.pk)
+        if clash.exists():
+            field = "erp_name" if erp_name else "name"
+            raise serializers.ValidationError(
+                {field: f"Another dealer is already listed as {match_name}."}
+            )
+        brands = [link["brand"].brand_code for link in attrs.get("brand_types", [])]
+        if len(brands) != len(set(brands)):
+            raise serializers.ValidationError({"brand_types": "A brand is listed twice."})
+        return attrs
+
+    def _save_brand_types(self, dealer, links):
+        if links is None:
+            return
+        dealer.brand_types.all().delete()
+        DealerBrand.objects.bulk_create(
+            DealerBrand(dealer=dealer, brand=link["brand"], business_type=link["business_type"])
+            for link in links
+        )
+
+    def create(self, validated_data):
+        links = validated_data.pop("brand_types", [])
+        dealer = Dealer.objects.create(**validated_data)
+        self._save_brand_types(dealer, links)
+        return dealer
+
+    def update(self, instance, validated_data):
+        links = validated_data.pop("brand_types", None)
+        dealer = super().update(instance, validated_data)
+        self._save_brand_types(dealer, links)
+        return dealer
