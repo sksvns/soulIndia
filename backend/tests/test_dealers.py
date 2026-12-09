@@ -2,11 +2,12 @@
 
 The client's real list (DEALER LIST SIS & MBO.xlsx, 418 dealers) imported
 with nothing rejected. Its business types match the client's own SUMMARY
-pivot exactly -- Killer MBO 217 / SIS 148 / TOI 35 / NEW SIS 2, Junior
+pivot exactly -- Killer MBO 217 / SIS 148 / TOI 35 / NEW SIS 2 (since
+read as SIS, client 9 Dec), Junior
 Killer SIS 57. 149 of the 171 retailers in the Oct sales register link
 to a dealer. A re-import changes nothing. The Sales section's Business
-Type split summed to the unfiltered 24,574 units: SIS 20,745, NEW SIS
-236, MBO 699, TOI 644, not on the list 2,250.
+Type split summed to the unfiltered 24,574 units: SIS 20,981, non-SIS
+(MBO and TOI) 1,343, not on the list 2,250.
 
 These tests use a workbook built to the same layout, including its two
 "KILLER" columns and its "NA" cells.
@@ -125,6 +126,30 @@ def test_reimport_updates_and_never_duplicates(brands):
     assert _types(shanker)["KILLER"] == "SIS"
     assert shanker.city == "SITAMARHI"  # a blank never erases
     assert shanker.address == "Station Road"  # nor does a column the file lacks
+
+
+@pytest.mark.django_db
+def test_new_sis_is_read_as_sis(brands):
+    """The client, 9 Dec: "New SIS ignore kar do, call it SIS"."""
+    row = list(ROWS[0])
+    row[6] = "NEW SIS"
+
+    import_dealers(_workbook([row]))
+
+    assert _types(Dealer.objects.get())["KILLER"] == "SIS"
+
+
+@pytest.mark.django_db
+def test_toi_counts_as_non_sis_in_sales(sales_with_dealers):
+    """Tagged TOI on the dealer, but the same treatment as MBO."""
+    killer, junior = sales_with_dealers
+    DealerBrand.objects.filter(brand=killer, business_type="MBO").update(business_type="TOI")
+
+    non_sis = register_summary(
+        "secondary", [killer.brand_id, junior.brand_id], {"business_type": "NON-SIS"}
+    )
+
+    assert non_sis["total"]["quantity"] == 5
 
 
 @pytest.mark.django_db
@@ -278,7 +303,7 @@ def test_business_type_is_per_brand_and_the_split_sums_to_the_total(sales_with_d
         for t in options
     }
 
-    assert parts == {"MBO": 5, "SIS": 4, "UNLISTED": 7}
+    assert parts == {"NON-SIS": 5, "SIS": 4, "UNLISTED": 7}
     assert sum(parts.values()) == register_summary("secondary", ids, {})["total"]["quantity"]
 
 

@@ -1047,7 +1047,7 @@ REGISTER_FILTER_PARAMS = [
     OpenApiParameter(
         "business_type",
         str,
-        description="SIS, NEW SIS, MBO, TOI, or UNLISTED (Sales section only)",
+        description="SIS, NON-SIS (MBO and TOI), or UNLISTED (Sales section only)",
     ),
     OpenApiParameter("date_from", str, description="bill date, YYYY-MM-DD, inclusive"),
     OpenApiParameter("date_to", str, description="bill date, YYYY-MM-DD, inclusive"),

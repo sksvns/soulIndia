@@ -3,6 +3,13 @@ import { Button, Select, Space } from 'antd'
 import { ClearOutlined } from '@ant-design/icons'
 import type { RegisterFilterOptions, RegisterSectionFilters } from '../types'
 
+// The SIS / non-SIS split (client, 9 Dec): TOI is treated as MBO.
+const BUSINESS_TYPE_LABEL: Record<string, string> = {
+  SIS: 'SIS',
+  'NON-SIS': 'Non-SIS (MBO, TOI)',
+  UNLISTED: 'Not in dealer list',
+}
+
 const EMPTY_OPTIONS: RegisterFilterOptions = {
   financial_years: [],
   seasons: [],
@@ -84,7 +91,7 @@ export function RegisterFilterBar({
           value={filters.business_type}
           onChange={(v) => onFilterChange('business_type', v)}
           options={options.business_types.map((t) => ({
-            label: t === 'UNLISTED' ? 'Not in dealer list' : t,
+            label: BUSINESS_TYPE_LABEL[t] ?? t,
             value: t,
           }))}
         />

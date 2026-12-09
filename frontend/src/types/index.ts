@@ -570,8 +570,8 @@ export interface RegisterFilters {
   category?: string
   // Sales only: the retailer's normalised name.
   party?: string
-  // Sales only: SIS / NEW SIS / MBO / TOI from the dealer list, or
-  // UNLISTED for a retailer the list has no type for under this brand.
+  // Sales only: SIS, NON-SIS (MBO and TOI), or UNLISTED for a retailer
+  // the dealer list has no type for under this brand.
   business_type?: string
   date_from?: string
   date_to?: string
@@ -597,8 +597,9 @@ export interface RegisterFilterOptions {
 
 // The dealer master (Setup > Dealers). Business type is per brand: one
 // shop can be SIS for Killer and MBO for Pepe. Kept as the client's list
-// has them -- what TOI and NEW SIS mean is still to be confirmed.
-export type BusinessType = 'SIS' | 'NEW SIS' | 'MBO' | 'TOI'
+// has them, except NEW SIS, which the client says is SIS (9 Dec). TOI is
+// tagged apart but treated as MBO, i.e. non-SIS, everywhere else.
+export type BusinessType = 'SIS' | 'MBO' | 'TOI'
 
 export interface DealerBrandType {
   brand_code: string

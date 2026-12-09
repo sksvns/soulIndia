@@ -23,6 +23,8 @@ from decimal import Decimal
 
 from django.db import connection
 
+from apps.masterdata.models import NON_SIS_TYPES, BusinessType
+
 from .filters import range_period
 
 # Allowlist: the table name is interpolated, so it must never come from
@@ -38,14 +40,17 @@ _MEASURES = """
 
 _EMPTY_TOTALS = {"quantity": 0, "net_value": 0, "mrp_value": 0, "tax_amount": 0}
 
-# A line's business type: the dealer list's type for this retailer and
-# this line's brand (a shop can be SIS for Killer and MBO for Pepe).
-# Matched by name, as masterdata.Dealer explains. No dealer, or no type
-# for this brand, reads UNLISTED -- so the types plus UNLISTED always sum
-# to the unfiltered total.
-UNLISTED = "UNLISTED"
+# A line's business type group: SIS, NON-SIS, or UNLISTED, from the dealer
+# list's type for this retailer and this line's brand (a shop can be SIS
+# for Killer and MBO for Pepe). Matched by name, as masterdata.Dealer
+# explains. MBO and TOI are both NON-SIS -- tagged apart on the dealer,
+# same treatment everywhere else (client, 9 Dec). No dealer, or no type
+# for this brand, reads UNLISTED, so the three always sum to the total.
+SIS, NON_SIS, UNLISTED = "SIS", "NON-SIS", "UNLISTED"
+_NON_SIS_LIST = ", ".join(f"'{t}'" for t in NON_SIS_TYPES)
 _BUSINESS_TYPE = f"""COALESCE((
-    SELECT db.business_type
+    SELECT CASE WHEN db.business_type = '{BusinessType.SIS}' THEN '{SIS}'
+                WHEN db.business_type IN ({_NON_SIS_LIST}) THEN '{NON_SIS}' END
     FROM dim_dealer d
     JOIN dealer_brand db ON db.dealer_id = d.dealer_id
     WHERE d.match_name = pt.party_name AND db.brand_id = f.brand_id

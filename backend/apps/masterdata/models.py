@@ -373,15 +373,21 @@ class BusinessType(models.TextChoices):
     """How a dealer stocks a brand, as the client's dealer list records it
     -- per brand, so one shop can be SIS for Killer and MBO for Pepe.
 
-    Kept exactly as the list has them (decided 6 Dec). What TOI and NEW
-    SIS mean for the SIS / non-SIS split is still to be confirmed with the
-    client, so nothing here folds them into SIS or MBO.
+    The client, 9 Dec: "New SIS ignore kar do, call it SIS", so there is
+    no NEW SIS -- the import reads it as SIS. "MBO and MBO TOI has same
+    treatment ... tagged separately but no separate logic needed": TOI
+    stays a tag of its own, and NON_SIS_TYPES puts it with MBO wherever a
+    rule applies.
     """
 
     SIS = "SIS", "SIS"
-    NEW_SIS = "NEW SIS", "New SIS"
     MBO = "MBO", "MBO"
     TOI = "TOI", "TOI"
+
+
+# Everything that is not SIS, for the SIS / non-SIS split the
+# requirements mark IMPORTANT.
+NON_SIS_TYPES = (BusinessType.MBO, BusinessType.TOI)
 
 
 class Dealer(models.Model):
