@@ -43,7 +43,7 @@ class ParsedRows:
     skipped: int = 0
 
 
-def _brand_lookup(validation_rules: dict) -> tuple[dict | None, dict]:
+def _brand_lookup(validation_rules: dict) -> list[tuple[str, dict]] | None:
     """Which brand each row belongs to, for files that carry several.
 
     Killer's ERP registers mix Killer (921 purchase lines) and Junior Killer
@@ -52,33 +52,56 @@ def _brand_lookup(validation_rules: dict) -> tuple[dict | None, dict]:
     may hold; a value outside that list is an error on the row, never
     quietly filed under the upload's brand. Resolved once per file, not per
     row.
+
+    `brand_from` may also be a list of such rules, tried in order -- the
+    first that recognises the row's value decides. Pepe's OVD sheets need
+    two: GENDER (BOYS is Pepe Kids), because the order sheet has nothing
+    else to split on and an EAN must land under the same brand in all
+    three sheets; then the voucher type (PURCHASE KID...) for the lines
+    whose GENDER is a #N/A. Returns a list of (field, {value: brand_id}).
     """
     brand_from = validation_rules.get("brand_from")
     if not brand_from:
-        return None, {}
-    values = brand_from["values"]
-    ids = dict(
-        DimBrand.objects.filter(brand_code__in=set(values.values())).values_list(
-            "brand_code", "brand_id"
+        return None
+    rules = brand_from if isinstance(brand_from, list) else [brand_from]
+    codes = {code for rule in rules for code in rule["values"].values()}
+    ids = dict(DimBrand.objects.filter(brand_code__in=codes).values_list("brand_code", "brand_id"))
+    lookups = [
+        (
+            rule["field"],
+            {_brand_key(raw): ids[code] for raw, code in rule["values"].items() if code in ids},
         )
-    )
-    return brand_from, {_brand_key(raw): ids[code] for raw, code in values.items() if code in ids}
+        for rule in rules
+    ]
+    return lookups
 
 
 def _brand_key(raw) -> str | None:
     return " ".join(str(raw).split()).upper() if raw not in (None, "") else None
 
 
-def _assign_row_brand(canonical, coercion_errors, brand_from, brand_ids_by_value) -> None:
-    field_name = brand_from["field"]
-    raw = canonical.get(field_name)
-    brand_id = brand_ids_by_value.get(_brand_key(raw))
-    if brand_id:
-        canonical["brand_id"] = brand_id
-    else:
-        coercion_errors[field_name] = (
-            f"{raw!r} is not one of the brands this file is configured to carry"
-        )
+def _assign_row_brand(canonical, coercion_errors, brand_from) -> None:
+    for field_name, ids_by_value in brand_from:
+        brand_id = ids_by_value.get(_brand_key(canonical.get(field_name)))
+        if brand_id:
+            canonical["brand_id"] = brand_id
+            return
+    seen = ", ".join(f"{name}={canonical.get(name)!r}" for name, _ in brand_from)
+    coercion_errors[brand_from[0][0]] = (
+        f"{seen} is not one of the brands this file is configured to carry"
+    )
+
+
+def _skip_by_value(canonical: dict, rules: list[dict]) -> bool:
+    """skip_row_when: [{"field": ..., "contains": ...}] -- rows that are
+    real lines but carry nothing to load. Pepe's cancelled vouchers
+    ("Sales - Cancelled") keep their lines at quantity zero; loading them
+    would add nothing but noise and a bill no one can find."""
+    for rule in rules:
+        value = canonical.get(rule["field"])
+        if value is not None and rule["contains"].upper() in str(value).upper():
+            return True
+    return False
 
 
 def parse_map_validate(brand, config, fileobj, filename: str) -> ParsedRows:
@@ -104,7 +127,8 @@ def parse_map_validate(brand, config, fileobj, filename: str) -> ParsedRows:
     # its EAN still reaches validation and the error report rather than
     # vanishing silently.
     skip_when_blank = config.validation_rules.get("skip_row_when_blank", [])
-    brand_from, brand_ids_by_value = _brand_lookup(config.validation_rules)
+    skip_when_value = config.validation_rules.get("skip_row_when", [])
+    brand_from = _brand_lookup(config.validation_rules)
     mapped, unmapped = resolve_columns(headers, config.column_map)
 
     derived_fields = config.validation_rules.get("derived_fields", {})
@@ -132,9 +156,12 @@ def parse_map_validate(brand, config, fileobj, filename: str) -> ParsedRows:
             if skip_when_blank and all(canonical.get(f) in (None, "") for f in skip_when_blank):
                 skipped += 1
                 continue
+            if skip_when_value and _skip_by_value(canonical, skip_when_value):
+                skipped += 1
+                continue
             canonical["_row_no"] = chunk_start + offset + 1  # 1-indexed data row, excl. header
             if brand_from:
-                _assign_row_brand(canonical, coercion_errors, brand_from, brand_ids_by_value)
+                _assign_row_brand(canonical, coercion_errors, brand_from)
             canonical["_coercion_errors"] = coercion_errors
             canonical["extra"] = extra
             canonical = apply_derived_fields(canonical, config.validation_rules)

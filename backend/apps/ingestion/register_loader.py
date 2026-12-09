@@ -68,7 +68,7 @@ REGISTER_SPECS = {
 # on the line. Mapped fields are otherwise consumed -- only UNmapped source
 # columns reach `extra` -- so without this the individual tax components
 # would be summed into tax_amount and then lost.
-EXTRA_CANONICAL_FIELDS = ("tax_1", "tax_2", "tax_3", "company_name", "route")
+EXTRA_CANONICAL_FIELDS = ("tax_1", "tax_2", "tax_3", "company_name", "voucher_type", "route")
 
 COLUMNS = [
     "brand_id",

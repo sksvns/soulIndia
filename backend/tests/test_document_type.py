@@ -64,8 +64,8 @@ def test_phase_1_seed_files_land_as_tertiary_sales(seeded):
         "PEPE",
         "PEPE_KIDS",
     ]
-    assert by_type[DocumentType.PRIMARY_PURCHASE] == ["KILLER"]
-    assert by_type[DocumentType.SECONDARY_SALES] == ["KILLER"]
+    assert sorted(by_type[DocumentType.PRIMARY_PURCHASE]) == ["KILLER", "PEPE"]
+    assert sorted(by_type[DocumentType.SECONDARY_SALES]) == ["KILLER", "PEPE"]
 
 
 @pytest.mark.django_db

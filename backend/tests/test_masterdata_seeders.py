@@ -12,10 +12,10 @@ def test_seed_upload_configs_loads_killer_and_pepe():
 
     call_command("seed_upload_configs", stdout=StringIO())
 
-    # Five Phase 1 sell-through configs, plus Killer's two registers.
+    # Five Phase 1 sell-through configs, plus Killer's and Pepe's two registers each.
     assert BrandUploadConfig.objects.filter(document_type="tertiary_sales").count() == 5
-    assert BrandUploadConfig.objects.filter(document_type="primary_purchase").count() == 1
-    assert BrandUploadConfig.objects.filter(document_type="secondary_sales").count() == 1
+    assert BrandUploadConfig.objects.filter(document_type="primary_purchase").count() == 2
+    assert BrandUploadConfig.objects.filter(document_type="secondary_sales").count() == 2
 
     killer_config = BrandUploadConfig.objects.get(
         brand__brand_code="KILLER", document_type="tertiary_sales"
@@ -25,7 +25,9 @@ def test_seed_upload_configs_loads_killer_and_pepe():
     assert killer_config.column_map["sale_date"]["source"] == ["NEW DATE"]
     assert killer_config.column_map["barcode"]["source"] == ["NEW EAN CODE", "EAN CODE"]
 
-    pepe_config = BrandUploadConfig.objects.get(brand__brand_code="PEPE")
+    pepe_config = BrandUploadConfig.objects.get(
+        brand__brand_code="PEPE", document_type="tertiary_sales"
+    )
     assert pepe_config.date_source == "DATE"
     # The financial_year derived-exception spec has no dedicated column on
     # brand_upload_config -- it folds into validation_rules instead.
@@ -47,7 +49,7 @@ def test_seed_upload_configs_is_idempotent():
     call_command("seed_upload_configs", stdout=StringIO())
     call_command("seed_upload_configs", stdout=StringIO())
 
-    assert BrandUploadConfig.objects.count() == 7
+    assert BrandUploadConfig.objects.count() == 9
 
 
 @pytest.mark.django_db

@@ -1,0 +1,186 @@
+{
+  "brand_code": "PEPE",
+  "product_line": "menswear",
+  "document_type": "secondary_sales",
+  "date_source": "Voucher Date",
+  "source_file_reference": "Soul India PEPE AW26 OVD Tracking.xlsb, sheet SECONDARY (received 2026-11-15)",
+  "sheet_name": "SECONDARY",
+  "column_map": {
+    "bill_date": {
+      "source": [
+        "Voucher Date"
+      ],
+      "cast": "excel_serial_date"
+    },
+    "bill_no": {
+      "source": [
+        "Voucher No"
+      ],
+      "cast": "str"
+    },
+    "party_name": {
+      "source": [
+        "Party Name"
+      ],
+      "cast": "str"
+    },
+    "voucher_type": {
+      "source": [
+        "Voucher Type"
+      ],
+      "cast": "str"
+    },
+    "company_name": {
+      "source": [
+        "Brand"
+      ],
+      "cast": "str"
+    },
+    "barcode": {
+      "source": [
+        "Stock No"
+      ],
+      "cast": "barcode"
+    },
+    "article_code": {
+      "source": [
+        "Style"
+      ],
+      "cast": "str"
+    },
+    "size": {
+      "source": [
+        "Size"
+      ],
+      "cast": "str"
+    },
+    "color": {
+      "source": [
+        "COLOR"
+      ],
+      "cast": "str"
+    },
+    "category": {
+      "source": [
+        "CATEGORY"
+      ],
+      "cast": "str"
+    },
+    "fit": {
+      "source": [
+        "FIT"
+      ],
+      "cast": "str"
+    },
+    "gender": {
+      "source": [
+        "GENDER"
+      ],
+      "cast": "str"
+    },
+    "season": {
+      "source": [
+        "SEASON"
+      ],
+      "cast": "str"
+    },
+    "quantity": {
+      "source": [
+        "Sales Qty"
+      ],
+      "cast": "int"
+    },
+    "unit_mrp": {
+      "source": [
+        "Retail Price"
+      ],
+      "cast": "decimal"
+    },
+    "tax_amount": {
+      "source": [
+        "Tax Amount"
+      ],
+      "cast": "decimal"
+    },
+    "net_value": {
+      "source": [
+        "Net Amount"
+      ],
+      "cast": "decimal"
+    }
+  },
+  "extra_source_columns": [
+    "Month",
+    "Mobile No.",
+    "e-WayBill Number",
+    "Tax Type",
+    "Item Description",
+    "Product",
+    "Shade",
+    "Shade Code",
+    "Item Base Value",
+    "Tax Percentage",
+    "Add on Amount",
+    "Deduction Amount",
+    "Item Net Amount",
+    "CGST Rate",
+    "CGST Amount",
+    "SGST Rate",
+    "SGST Amount",
+    "HSN Code",
+    "GEN - CAT"
+  ],
+  "validation_rules": {
+    "required_canonical_fields": [
+      "bill_date",
+      "bill_no",
+      "party_name",
+      "voucher_type",
+      "barcode",
+      "quantity",
+      "net_value"
+    ],
+    "header_row": 0,
+    "skip_row_when_blank": [
+      "company_name"
+    ],
+    "skip_row_when": [
+      {
+        "field": "voucher_type",
+        "contains": "CANCELLED"
+      }
+    ],
+    "brand_from": [
+      {
+        "field": "gender",
+        "values": {
+          "MENS": "PEPE",
+          "BOYS": "PEPE_KIDS",
+          "GIRLS": "PEPE_KIDS"
+        }
+      },
+      {
+        "field": "voucher_type",
+        "values": {
+          "SALES": "PEPE",
+          "SALES RETURN": "PEPE",
+          "SALE KIDS": "PEPE_KIDS",
+          "SALE RETURN KIDS": "PEPE_KIDS"
+        }
+      }
+    ],
+    "derived_fields": {
+      "mrp_value": {
+        "reason": "Retail Price is per unit; mrp_value = Retail Price x quantity, negative on returns."
+      }
+    },
+    "notes": [
+      "One sheet of a five-sheet workbook; the same file is uploaded once per document type, and each config reads its own sheet.",
+      "bill_no is Voucher No. (SIPS/25-26/1...): 647 vouchers, each with one party and one date.",
+      "Brand per row: GENDER first (BOYS is Pepe Kids, MENS is Pepe), then the voucher type for lines whose GENDER is #N/A or OTHERS. Not the voucher type first: KID vouchers are always BOYS, but plain vouchers carry BOYS lines too (2,934 in PURCHASE, 2,332 in SECONDARY), and the order sheet has only GENDER -- an EAN must land under the same brand in all three sheets or orders cannot be compared with dispatch.",
+      "Retailer returns (Sales Return, SALE RETURN KIDS) are negative, as Killer's GSR bills are.",
+      "Freight lines ('Freight Outward', 'Freight Charges') have no Brand and are skipped as non-product rows, along with 1,331 cancelled lines, all quantity 0.",
+      "Party names link to the order sheet's VLOOKUP column (23 of its 25 names) and to the dealer list."
+    ]
+  }
+}
