@@ -13,7 +13,8 @@ is the sum of the retailers' orders.
   DimParty rows are per brand, so the name is the identity across them.
 
 Every comparison is made on a base line -- an EAN, or a (retailer, EAN)
-pair -- and only then summed into a category, a brand or a retailer. So
+pair, matched across the brand group (see BRAND_GROUPS) -- and only then
+summed into a category, a brand or a retailer. So
 an over-delivery on one EAN never hides a shortfall on another: each row
 carries Short and Over units alongside the client's % Dispatch
 (dispatched / ordered).
@@ -36,9 +37,36 @@ from decimal import Decimal
 
 from django.db import connection
 
+from apps.masterdata.models import DimBrand
+
 from .register_queries import _BUSINESS_TYPE
 
 PERENNIAL_SEASONS = ("FASHION BASICS",)
+
+# The client's brand groups (5 Dec). Within a group, an EAN is matched
+# whatever brand each side filed it under: Pepe's sales take their brand
+# from the invoice series (client, 9 Dec), so boys' goods billed on a men's
+# SIPS invoice are Pepe's sales while the order for them is Pepe Kids'.
+# Matching by (brand, product) would show those as unordered under Pepe
+# and undelivered under Pepe Kids.
+BRAND_GROUPS = (("PEPE", "PEPE_KIDS"), ("KILLER", "JUNIOR_KILLER"))
+
+
+def brand_group_ids(brand_ids: list[int]) -> list[int]:
+    """brand_ids, widened to every brand sharing a group with any of them.
+    Matching runs across the group; the report still shows only lines of
+    the brands asked for."""
+    wanted = set(
+        DimBrand.objects.filter(brand_id__in=brand_ids).values_list("brand_code", flat=True)
+    )
+    for group in BRAND_GROUPS:
+        if wanted & set(group):
+            wanted |= set(group)
+    return sorted(
+        set(brand_ids)
+        | set(DimBrand.objects.filter(brand_code__in=wanted).values_list("brand_id", flat=True))
+    )
+
 
 # What a base line is matched on, per tier. The table name and key are
 # interpolated, so they come only from here.
@@ -110,35 +138,41 @@ def _lines_sql(tier: str, filters: dict) -> tuple[str, dict]:
         WITH product_season AS (
             SELECT product_id, MIN(season_id) AS season_id
             FROM fact_secondary
-            WHERE brand_id = ANY(%(brand_ids)s) AND season_id IS NOT NULL
+            WHERE brand_id = ANY(%(match_brand_ids)s) AND season_id IS NOT NULL
             GROUP BY product_id
         ),
         ord AS (
-            SELECT f.brand_id, f.product_id, {party_select} AS party_name,
+            SELECT p.barcode, {party_select} AS party_name,
+                   MIN(f.brand_id) AS brand_id, MIN(f.product_id) AS product_id,
                    SUM(f.quantity) AS ordered,
                    MIN(f.extra->>'order_category') AS order_category
             FROM fact_order f
+            JOIN dim_product p ON p.product_id = f.product_id
             JOIN dim_party pt ON pt.party_id = f.party_id
             JOIN dim_season os ON os.season_id = f.season_id
-            WHERE f.brand_id = ANY(%(brand_ids)s) AND os.season_code = %(season)s
+            WHERE f.brand_id = ANY(%(match_brand_ids)s) AND os.season_code = %(season)s
               {order_where}
-            GROUP BY f.brand_id, f.product_id {party_group}
+            GROUP BY p.barcode {party_group}
         ),
         disp AS (
-            SELECT f.brand_id, f.product_id, {party_select} AS party_name,
+            SELECT p.barcode, {party_select} AS party_name,
+                   MIN(f.brand_id) AS brand_id, MIN(f.product_id) AS product_id,
                    COALESCE(SUM(f.quantity) FILTER (WHERE NOT f.is_return), 0) AS dispatched,
                    COALESCE(-SUM(f.quantity) FILTER (WHERE f.is_return), 0) AS returned,
                    COALESCE(BOOL_OR(
                        s.season_code = %(season)s OR s.season_code = ANY(%(perennial)s)
                    ), FALSE) AS in_season
             FROM {spec["table"]} f
+            JOIN dim_product p ON p.product_id = f.product_id
             JOIN dim_party pt ON pt.party_id = f.party_id
             LEFT JOIN product_season ps ON ps.product_id = f.product_id
             LEFT JOIN dim_season s ON s.season_id = COALESCE(f.season_id, ps.season_id)
-            WHERE f.brand_id = ANY(%(brand_ids)s) {dispatch_where}
-            GROUP BY f.brand_id, f.product_id {party_group}
+            WHERE f.brand_id = ANY(%(match_brand_ids)s) {dispatch_where}
+            GROUP BY p.barcode {party_group}
         ),
         lines AS (
+            -- A line belongs to the brand it was ordered under; an
+            -- unordered one, to the brand it moved under.
             SELECT COALESCE(o.brand_id, d.brand_id) AS brand_id,
                    COALESCE(o.product_id, d.product_id) AS product_id,
                    COALESCE(o.party_name, d.party_name) AS party_name,
@@ -147,8 +181,7 @@ def _lines_sql(tier: str, filters: dict) -> tuple[str, dict]:
                    COALESCE(d.returned, 0) AS returned,
                    o.order_category
             FROM ord o
-            FULL JOIN disp d
-              ON d.brand_id = o.brand_id AND d.product_id = o.product_id {join_on}
+            FULL JOIN disp d ON d.barcode = o.barcode {join_on}
             WHERE o.ordered IS NOT NULL OR d.in_season
         )
         SELECT l.brand_id, l.product_id, l.party_name, l.ordered, l.dispatched, l.returned,
@@ -159,6 +192,7 @@ def _lines_sql(tier: str, filters: dict) -> tuple[str, dict]:
                     ELSE 'complete' END AS outcome
         FROM lines l
         JOIN dim_product p ON p.product_id = l.product_id
+        WHERE l.brand_id = ANY(%(brand_ids)s)
     """
     return sql, params
 
@@ -213,6 +247,7 @@ def order_variance(tier: str, brand_ids: list[int], season: str, filters: dict, 
             sql,
             {
                 "brand_ids": brand_ids,
+                "match_brand_ids": brand_group_ids(brand_ids),
                 "season": season,
                 "perennial": list(PERENNIAL_SEASONS),
                 **params,

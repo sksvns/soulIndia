@@ -21,6 +21,7 @@ from openpyxl import Workbook
 from apps.ingestion.backfill import execute_backfill, run_backfill_pipeline
 from apps.ingestion.models import FactPurchase, FactSecondary, UploadBatch
 from apps.ingestion.parsing import blank_xlsb_errors
+from apps.ingestion.partitioning import ensure_financial_year_partition
 from apps.masterdata.models import BrandUploadConfig, DimBrand, DocumentType
 
 PURCHASE_HEADERS = [
@@ -92,8 +93,10 @@ PURCHASES = [
 
 SALES = [
     _sale("Sales", "SIPS/25-26/1", "8905875483069", 6),
-    _sale("SALE KIDS", "SIPS/25-26/2", "8905875610717", 2, gender="BOYS"),
-    _sale("Sales Return", "SIPS/25-26/3", "8905875483069", -1),
+    # Boys' goods on a men's invoice: Pepe, by the client's invoice rule.
+    _sale("Sales", "SIPS/25-26/2", "8905875610717", 2, gender="BOYS"),
+    _sale("SALE KIDS", "SIPKS/25-26/1", "8905875610724", 1, gender="BOYS"),
+    _sale("Sales Return", "SIPSR/25-26/1", "8905875483069", -1),
     _sale("Sales - Cancelled", "SIPS/25-26/4", "8905875483069", 0),
     # Freight: no Brand, not a product.
     _sale("Sales", "SIPS/25-26/1", "1", 1, gender="FREIGHT", brand=None),
@@ -153,6 +156,68 @@ def test_a_return_without_a_supplier_invoice_is_billed_on_its_voucher(pepe):
 
 
 @pytest.mark.django_db
+def test_sales_brand_is_the_invoice_series_then_gender(pepe):
+    """The client, 9 Dec: SIPS / SIPSR are men's (Pepe), SIPKS / SIPKSR
+    boys' (Pepe Kids) -- whatever the item's gender. A series the rule does
+    not name falls back to gender."""
+    kids = DimBrand.objects.get(brand_code="PEPE_KIDS")
+    rows = [
+        _sale("Sales", "SIPS/25-26/9", "8905875610717", 1, gender="BOYS"),
+        _sale("SALE RETURN KIDS", "SIPKSR/25-26/9", "8905875610717", -1, gender="BOYS"),
+        _sale("Sales Return", "SR/25-26/9", "8905875610717", -1, gender="BOYS"),
+    ]
+
+    result = run_backfill_pipeline(
+        pepe,
+        _config(pepe, DocumentType.SECONDARY_SALES),
+        _workbook("SECONDARY", SECONDARY_HEADERS, rows),
+        "ovd.xlsx",
+    )
+
+    assert {r["bill_no"]: r["brand_id"] for r in result.valid_rows} == {
+        "SIPS/25-26/9": pepe.brand_id,
+        "SIPKSR/25-26/9": kids.brand_id,
+        "SR/25-26/9": kids.brand_id,
+    }
+
+
+@pytest.mark.django_db
+@patch("apps.ingestion.backfill.storage")
+def test_a_bill_refiled_under_another_brand_leaves_no_copy_behind(
+    mock_storage, pepe, super_admin_user
+):
+    """A re-upload replaces a bill wherever the last upload filed it. When
+    the brand rule moved SIPS bills from Pepe Kids to Pepe, replacing by
+    (brand, party, bill) left the old Pepe Kids copies in place and
+    double-counted 2,332 lines."""
+    kids = DimBrand.objects.get(brand_code="PEPE_KIDS")
+    config = _config(pepe, DocumentType.SECONDARY_SALES)
+    one_line = [_sale("Sales", "SIPS/25-26/2", "8905875610717", 2, gender="BOYS")]
+    mock_storage.get.return_value = _workbook("SECONDARY", SECONDARY_HEADERS, one_line)
+    batch = UploadBatch.objects.create(
+        brand=pepe, config=config, uploaded_by=super_admin_user,
+        file_name="ovd.xlsx", object_key="x/ovd.xlsx",
+    )  # fmt: skip
+    execute_backfill(batch)
+    # As the gender rule once filed it: under Pepe Kids.
+    ensure_financial_year_partition(
+        kids.brand_id, 2026, table="fact_secondary", range_column="bill_date"
+    )
+    FactSecondary.objects.filter(bill_no="SIPS/25-26/2").update(brand=kids)
+
+    mock_storage.get.return_value = _workbook("SECONDARY", SECONDARY_HEADERS, one_line)
+    again = UploadBatch.objects.create(
+        brand=pepe, config=config, uploaded_by=super_admin_user,
+        file_name="ovd.xlsx", object_key="x/ovd.xlsx",
+    )  # fmt: skip
+    execute_backfill(again)
+
+    assert list(
+        FactSecondary.objects.filter(bill_no="SIPS/25-26/2").values_list("brand_id", "quantity")
+    ) == [(pepe.brand_id, 2)]
+
+
+@pytest.mark.django_db
 @patch("apps.ingestion.backfill.storage")
 def test_both_registers_load_and_reload_without_duplicating(mock_storage, pepe, super_admin_user):
     kids = DimBrand.objects.get(brand_code="PEPE_KIDS")
@@ -187,10 +252,11 @@ def test_both_registers_load_and_reload_without_duplicating(mock_storage, pepe, 
     assert returned.extra["voucher_type"] == "Purchase Return"
 
     sales = FactSecondary.objects.filter(brand__in=[pepe, kids])
-    assert sales.count() == 3  # freight and the cancelled line skipped
-    assert {(s.brand_id, s.quantity) for s in sales} == {
-        (pepe.brand_id, 6),
-        (kids.brand_id, 2),
-        (pepe.brand_id, -1),
+    assert sales.count() == 4  # freight and the cancelled line skipped
+    assert {(s.brand_id, s.bill_no, s.quantity) for s in sales} == {
+        (pepe.brand_id, "SIPS/25-26/1", 6),
+        (pepe.brand_id, "SIPS/25-26/2", 2),
+        (kids.brand_id, "SIPKS/25-26/1", 1),
+        (pepe.brand_id, "SIPSR/25-26/1", -1),
     }
     assert sales.get(quantity=6).season.season_code == "AW26"

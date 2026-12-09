@@ -152,6 +152,16 @@
     ],
     "brand_from": [
       {
+        "field": "bill_no",
+        "split": "/",
+        "values": {
+          "SIPS": "PEPE",
+          "SIPSR": "PEPE",
+          "SIPKS": "PEPE_KIDS",
+          "SIPKSR": "PEPE_KIDS"
+        }
+      },
+      {
         "field": "gender",
         "values": {
           "MENS": "PEPE",
@@ -177,7 +187,7 @@
     "notes": [
       "One sheet of a five-sheet workbook; the same file is uploaded once per document type, and each config reads its own sheet.",
       "bill_no is Voucher No. (SIPS/25-26/1...): 647 vouchers, each with one party and one date.",
-      "Brand per row: GENDER first (BOYS is Pepe Kids, MENS is Pepe), then the voucher type for lines whose GENDER is #N/A or OTHERS. Not the voucher type first: KID vouchers are always BOYS, but plain vouchers carry BOYS lines too (2,934 in PURCHASE, 2,332 in SECONDARY), and the order sheet has only GENDER -- an EAN must land under the same brand in all three sheets or orders cannot be compared with dispatch.",
+      "Brand per row by invoice series, the client's rule (9 Dec): SIPS men's sales and SIPSR men's returns are Pepe, SIPKS boys' sales and SIPKSR boys' returns are Pepe Kids. Not by gender: 2,332 SIPS and 391 SIPSR lines carry BOYS goods and are Pepe's sales all the same. Gender, then voucher type, decide only a series the rule does not name -- 20 lines billed 'SR/...', a series to confirm with the client. Orders vs dispatch matches EANs across Pepe and Pepe Kids, so a boys' EAN billed on a men's invoice still fills its Pepe Kids order.",
       "Retailer returns (Sales Return, SALE RETURN KIDS) are negative, as Killer's GSR bills are.",
       "Freight lines ('Freight Outward', 'Freight Charges') have no Brand and are skipped as non-product rows, along with 1,331 cancelled lines, all quantity 0.",
       "Party names link to the order sheet's VLOOKUP column (23 of its 25 names) and to the dealer list."

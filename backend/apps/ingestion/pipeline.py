@@ -43,7 +43,7 @@ class ParsedRows:
     skipped: int = 0
 
 
-def _brand_lookup(validation_rules: dict) -> list[tuple[str, dict]] | None:
+def _brand_lookup(validation_rules: dict) -> list[tuple[str, str | None, dict]] | None:
     """Which brand each row belongs to, for files that carry several.
 
     Killer's ERP registers mix Killer (921 purchase lines) and Junior Killer
@@ -54,11 +54,16 @@ def _brand_lookup(validation_rules: dict) -> list[tuple[str, dict]] | None:
     row.
 
     `brand_from` may also be a list of such rules, tried in order -- the
-    first that recognises the row's value decides. Pepe's OVD sheets need
-    two: GENDER (BOYS is Pepe Kids), because the order sheet has nothing
-    else to split on and an EAN must land under the same brand in all
-    three sheets; then the voucher type (PURCHASE KID...) for the lines
-    whose GENDER is a #N/A. Returns a list of (field, {value: brand_id}).
+    first that recognises the row's value decides. A rule with "split"
+    reads only the first part of the value before that separator: Pepe's
+    sales invoice series, "SIPKS" out of "SIPKS/25-26/14".
+
+    The client's rules (9 Dec): purchases by gender (Boys or Men); sales by
+    invoice series (SIPS / SIPSR men, SIPKS / SIPKSR boys) -- which is not
+    always the gender, since boys' goods are billed on men's invoices too.
+    Each sheet's config lists its rule first, then gender and voucher type
+    as fallbacks for a row the first does not recognise. Returns a list of
+    (field, separator or None, {value: brand_id}).
     """
     brand_from = validation_rules.get("brand_from")
     if not brand_from:
@@ -69,6 +74,7 @@ def _brand_lookup(validation_rules: dict) -> list[tuple[str, dict]] | None:
     lookups = [
         (
             rule["field"],
+            rule.get("split"),
             {_brand_key(raw): ids[code] for raw, code in rule["values"].items() if code in ids},
         )
         for rule in rules
@@ -81,12 +87,15 @@ def _brand_key(raw) -> str | None:
 
 
 def _assign_row_brand(canonical, coercion_errors, brand_from) -> None:
-    for field_name, ids_by_value in brand_from:
-        brand_id = ids_by_value.get(_brand_key(canonical.get(field_name)))
+    for field_name, separator, ids_by_value in brand_from:
+        value = canonical.get(field_name)
+        if separator and value is not None:
+            value = str(value).split(separator, 1)[0]
+        brand_id = ids_by_value.get(_brand_key(value))
         if brand_id:
             canonical["brand_id"] = brand_id
             return
-    seen = ", ".join(f"{name}={canonical.get(name)!r}" for name, _ in brand_from)
+    seen = ", ".join(f"{name}={canonical.get(name)!r}" for name, _, _ in brand_from)
     coercion_errors[brand_from[0][0]] = (
         f"{seen} is not one of the brands this file is configured to carry"
     )
