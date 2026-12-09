@@ -22,6 +22,9 @@ import type {
   RegisterFilterOptions,
   RegisterFilters,
   RegisterSummary,
+  ReturnsGrouping,
+  ReturnsReport,
+  ReturnsTier,
   SizeChartResponse,
   SizeFilterOptions,
   SizeRankingResponse,
@@ -463,3 +466,16 @@ export const fetchSalesDetail = (
   filters: RegisterFilters,
   refresh = false,
 ) => fetchRegisterDetail('/analytics/sales/detail/', brandCode, filters, refresh)
+
+export async function fetchReturnsReport(
+  tier: ReturnsTier,
+  by: ReturnsGrouping,
+  brandCode: string | undefined,
+  filters: RegisterFilters,
+  refresh = false,
+): Promise<ReturnsReport> {
+  const { data } = await apiClient.get<ReturnsReport>('/analytics/returns/', {
+    params: { tier, by, brand_code: brandCode, ...filters, refresh: refresh || undefined },
+  })
+  return data
+}

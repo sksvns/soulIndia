@@ -637,3 +637,28 @@ export interface UnlistedRetailer {
   brands: string[]
   quantity: number
 }
+
+// Dispatched vs returned (Returns page). return_pct is of dispatched, in
+// units; null where nothing was dispatched in the period.
+export type ReturnsTier = 'primary' | 'secondary'
+export type ReturnsGrouping = 'brand' | 'party' | 'category'
+
+export interface ReturnsRow extends RegisterDetailRow {
+  return_pct: number | null
+}
+
+export interface ReturnsReport {
+  tier: ReturnsTier
+  by: ReturnsGrouping
+  rows: ReturnsRow[]
+  total: {
+    quantity: number
+    net_value: number
+    returned_quantity: number
+    returned_net_value: number
+    return_pct: number | null
+  }
+  brand_code: string | null
+  cache_hit: boolean
+  cached_at: string
+}
