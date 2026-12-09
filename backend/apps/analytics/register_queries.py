@@ -37,6 +37,19 @@ _MEASURES = """
 
 _EMPTY_TOTALS = {"quantity": 0, "net_value": 0, "mrp_value": 0, "tax_amount": 0}
 
+# A line's business type: the dealer list's type for this retailer and
+# this line's brand (a shop can be SIS for Killer and MBO for Pepe).
+# Matched by name, as masterdata.Dealer explains. No dealer, or no type
+# for this brand, reads UNLISTED -- so the types plus UNLISTED always sum
+# to the unfiltered total.
+UNLISTED = "UNLISTED"
+_BUSINESS_TYPE = f"""COALESCE((
+    SELECT db.business_type
+    FROM dim_dealer d
+    JOIN dealer_brand db ON db.dealer_id = d.dealer_id
+    WHERE d.match_name = pt.party_name AND db.brand_id = f.brand_id
+), '{UNLISTED}')"""
+
 
 def _from_sql(table: str) -> str:
     """The fact table with everything a filter or an option list can
@@ -82,6 +95,9 @@ def _where(filters: dict) -> tuple[str, dict]:
         # the sell-through store filter matches store_name.
         conditions.append("pt.party_name = %(party)s")
         params["party"] = filters["party"]
+    if filters.get("business_type"):
+        conditions.append(f"{_BUSINESS_TYPE} = %(business_type)s")
+        params["business_type"] = filters["business_type"]
     if filters.get("date_from"):
         conditions.append("f.bill_date >= %(date_from)s")
         params["date_from"] = filters["date_from"]
@@ -223,6 +239,7 @@ def register_filter_options(table_key: str, brand_ids: list[int]) -> dict:
         "seasons": distinct("s.season_code"),
         "categories": distinct("p.category"),
         "parties": distinct("pt.party_name"),
+        "business_types": distinct(_BUSINESS_TYPE) if table_key == "secondary" else [],
         "date_min": first.isoformat() if isinstance(first, date) else None,
         "date_max": last.isoformat() if isinstance(last, date) else None,
     }

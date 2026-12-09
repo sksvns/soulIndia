@@ -25,6 +25,14 @@ urlpatterns = [
         views.GrossEarningRateDetailView.as_view(),
         name="gross-earning-rate-detail",
     ),
+    path("dealers/", views.DealerListView.as_view(), name="dealer-list"),
+    path("dealers/import/", views.DealerImportView.as_view(), name="dealer-import"),
+    path(
+        "dealers/unlisted-retailers/",
+        views.UnlistedRetailersView.as_view(),
+        name="dealer-unlisted-retailers",
+    ),
+    path("dealers/<int:dealer_id>/", views.DealerDetailView.as_view(), name="dealer-detail"),
     path("sale-periods/", views.SalePeriodListView.as_view(), name="sale-period-list"),
     path(
         "sale-periods/<int:sale_period_id>/",

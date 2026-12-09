@@ -1,5 +1,6 @@
 import { Card, Tabs } from 'antd'
 import { GrossEarningRatesTab } from './GrossEarningRatesPage'
+import { DealersTab } from './DealersTab'
 import { SalePeriodsTab } from './SalePeriodsTab'
 
 /** The client's "SETUP" screen, their own Setup 1 / Setup 2 numbering.
@@ -22,6 +23,11 @@ export function SetupPage() {
             key: 'sale-periods',
             label: 'Setup 2 — Sale Periods',
             children: <SalePeriodsTab />,
+          },
+          {
+            key: 'dealers',
+            label: 'Setup 3 — Dealers',
+            children: <DealersTab />,
           },
         ]}
       />

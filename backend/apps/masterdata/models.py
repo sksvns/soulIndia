@@ -367,3 +367,82 @@ class AttributeRegistry(models.Model):
 
     def __str__(self):
         return self.canonical_name
+
+
+class BusinessType(models.TextChoices):
+    """How a dealer stocks a brand, as the client's dealer list records it
+    -- per brand, so one shop can be SIS for Killer and MBO for Pepe.
+
+    Kept exactly as the list has them (decided 6 Dec). What TOI and NEW
+    SIS mean for the SIS / non-SIS split is still to be confirmed with the
+    client, so nothing here folds them into SIS or MBO.
+    """
+
+    SIS = "SIS", "SIS"
+    NEW_SIS = "NEW SIS", "New SIS"
+    MBO = "MBO", "MBO"
+    TOI = "TOI", "TOI"
+
+
+class Dealer(models.Model):
+    """A retailer Soul India sells to, as the client's own dealer list
+    describes it -- the source of truth for retailer details (client
+    request, 5 Dec), maintained on the Setup screen.
+
+    Linked to the sales register by name, not by a foreign key: a
+    register's retailers are DimParty rows created by whatever file
+    arrived first, and the dealer list can be imported before or after
+    any of them. match_name is the ERP name normalised exactly as
+    DimParty.party_name is, so the join is an equality whichever came
+    first. On the client's list that links 149 of the 171 retailers
+    already loaded; the rest are listed on the Setup screen.
+
+    Only the name is mandatory (6 Dec): 61 dealers on the list have no
+    city, and mobile, GST and address are free text the client fills in
+    as he has them.
+    """
+
+    dealer_id = models.BigAutoField(primary_key=True)
+    name = models.CharField(max_length=255)
+    # The name as the ERP writes it on bills, e.g. "BOMBAY FASHION
+    # -MADHUBANI". Optional: blank means the dealer's own name is used.
+    erp_name = models.CharField(max_length=255, blank=True, null=True)
+    match_name = models.CharField(max_length=255, unique=True, editable=False)
+    city = models.CharField(max_length=128, blank=True, null=True)
+    mobile = models.CharField(max_length=32, blank=True, null=True)
+    gst_no = models.CharField(max_length=32, blank=True, null=True)
+    address = models.TextField(blank=True, null=True)
+    dealer_code = models.CharField(max_length=64, blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "dim_dealer"
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+    @staticmethod
+    def match_name_for(name: str | None, erp_name: str | None) -> str | None:
+        # Imported here: ingestion imports masterdata, not the reverse.
+        from apps.ingestion.dimension_resolver import normalize_party_name
+
+        return normalize_party_name(erp_name) or normalize_party_name(name)
+
+    def save(self, *args, **kwargs):
+        self.match_name = self.match_name_for(self.name, self.erp_name)
+        super().save(*args, **kwargs)
+
+
+class DealerBrand(models.Model):
+    dealer = models.ForeignKey(Dealer, on_delete=models.CASCADE, related_name="brand_types")
+    brand = models.ForeignKey(DimBrand, on_delete=models.PROTECT, related_name="dealer_types")
+    business_type = models.CharField(max_length=16, choices=BusinessType.choices)
+
+    class Meta:
+        db_table = "dealer_brand"
+        constraints = [
+            models.UniqueConstraint(fields=["dealer", "brand"], name="uniq_dealer_brand"),
+        ]
+        indexes = [models.Index(fields=["brand", "business_type"], name="dealer_brand_type_idx")]
