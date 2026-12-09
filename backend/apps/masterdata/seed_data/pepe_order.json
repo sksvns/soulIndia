@@ -1,0 +1,136 @@
+{
+  "brand_code": "PEPE",
+  "product_line": "menswear",
+  "document_type": "order",
+  "date_source": "none -- the season is named at upload",
+  "source_file_reference": "Soul India PEPE AW26 OVD Tracking.xlsb, sheet PEPE - ORDER (received 2026-11-15)",
+  "sheet_name": "PEPE - ORDER",
+  "column_map": {
+    "party_name": {
+      "source": [
+        "VLOOKUP"
+      ],
+      "cast": "str"
+    },
+    "barcode": {
+      "source": [
+        "EAN Code"
+      ],
+      "cast": "barcode"
+    },
+    "article_code": {
+      "source": [
+        "ARTICLE NO"
+      ],
+      "cast": "str"
+    },
+    "category": {
+      "source": [
+        "CATEGORY"
+      ],
+      "cast": "str"
+    },
+    "sub_category": {
+      "source": [
+        "FINAL CATEGORY"
+      ],
+      "cast": "str"
+    },
+    "gender": {
+      "source": [
+        "GENDER"
+      ],
+      "cast": "str"
+    },
+    "fit": {
+      "source": [
+        "Fit"
+      ],
+      "cast": "str"
+    },
+    "color": {
+      "source": [
+        "COLOUR"
+      ],
+      "cast": "str"
+    },
+    "size": {
+      "source": [
+        "SIZE"
+      ],
+      "cast": "str"
+    },
+    "unit_mrp": {
+      "source": [
+        "MRP"
+      ],
+      "cast": "decimal"
+    },
+    "quantity": {
+      "source": [
+        "ORDER QTY"
+      ],
+      "cast": "int"
+    },
+    "order_line": {
+      "source": [
+        "LINE"
+      ],
+      "cast": "str"
+    }
+  },
+  "extra_source_columns": [
+    "REGION",
+    "CHANNEL",
+    "PARTNER",
+    "Sub Parner",
+    "STORE CODE",
+    "PO NAME",
+    "SUB CAT",
+    "STYLECOLOR",
+    "MATERIAL",
+    "NEW OPTION CODE",
+    "OPTION",
+    "Shade",
+    "CATAGORY1",
+    "ORDER MRP VAL",
+    "INWARD FILE DT 020626",
+    "INWARD FILE month 020626"
+  ],
+  "validation_rules": {
+    "required_canonical_fields": [
+      "party_name",
+      "barcode",
+      "gender",
+      "quantity"
+    ],
+    "header_row": 1,
+    "skip_row_when_blank": [
+      "barcode",
+      "party_name"
+    ],
+    "brand_from": [
+      {
+        "field": "gender",
+        "values": {
+          "MENS": "PEPE",
+          "BOYS": "PEPE_KIDS",
+          "GIRLS": "PEPE_KIDS"
+        }
+      }
+    ],
+    "derived_fields": {
+      "mrp_value": {
+        "reason": "MRP is per unit; mrp_value = MRP x ORDER QTY, which is what ORDER MRP VAL holds in lakhs."
+      }
+    },
+    "notes": [
+      "One sheet serves both tiers (client, 9 Dec): the order on the brand is the sum of the retailers' orders. 20,424 lines, 39,446 units.",
+      "Header on row 1, below a totals row (39,446 / 1,414.57 lakh MRP).",
+      "The season is not in the sheet -- this one is AW26 by its file name -- so it is named at upload and is the unit a re-upload replaces: every order line of that brand and season.",
+      "party_name is VLOOKUP, the retailer as the sales register names it, filled by the client's NAME CORRECTION sheet; 23 of its 25 names match the SECONDARY sheet's Party Name. The other two: PEPE JEANS - SOUL INDIA - BUFFER (Soul India's own buffer stock, part of the brand order but no retailer's) and BOMBAY DRESSES - BEGUSARAI (ordered, nothing sold yet). STORE CODE -- the sheet's own label, 37 of them -- is kept in extra.",
+      "Brand by GENDER (Boys is Pepe Kids), the same first rule as the PURCHASE and SECONDARY sheets, so an EAN is under one brand in all three.",
+      "(STORE CODE, EAN) repeats 248 times; every line is kept and the variance sums them."
+    ]
+  }
+}

@@ -48,6 +48,10 @@ class UploadBatch(models.Model):
     # so a batch can never go silently stuck: every failure is visible with a
     # reason, whether it's bad data or a system fault.
     failure_reason = models.TextField(null=True, blank=True)
+    # Order uploads only: the season the order sheet is for. The sheet does
+    # not say -- Pepe's is "AW26" by its file name alone -- so the person
+    # uploading names it, and it is the unit a re-upload replaces.
+    season = models.CharField(max_length=64, null=True, blank=True)
     started_at = models.DateTimeField(null=True, blank=True)
     finished_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -275,3 +279,49 @@ class DataAlterationAudit(models.Model):
         return (
             f"{verb} {self.action}: {self.user} on {self.brand.brand_code} (batch #{self.batch_id})"
         )
+
+
+class FactOrder(models.Model):
+    """What retailers ordered, per EAN, for a season -- the "asked for" side
+    of orders vs dispatch.
+
+    One sheet serves both tiers (client, 9 Dec: "Dono same sheet hai,
+    usme retailers ke naam se order honge"): the order Soul India places
+    on the brand is the sum of its retailers' orders. So the primary tier
+    compares the sum per EAN with fact_purchase, and the secondary tier
+    compares each retailer's line with fact_secondary.
+
+    `party` is the retailer as the sales register names it. Pepe's order
+    sheet carries that name in its VLOOKUP column -- filled from the
+    client's own NAME CORRECTION sheet -- so orders and sales meet on the
+    same DimParty row; 23 of the sheet's 25 names match the register.
+
+    Not partitioned and Django-managed, unlike the registers: a season's
+    sheet is about 20,000 lines, and it is replaced whole -- by (brand,
+    season) -- not by date or bill, so neither partition key would serve.
+    No natural key on a line, for the same reason fact_sales has none: the
+    real sheet repeats (store, EAN) pairs 248 times.
+    """
+
+    order_line_id = models.BigAutoField(primary_key=True)
+    brand = models.ForeignKey(DimBrand, on_delete=models.PROTECT, related_name="+")
+    party = models.ForeignKey(DimParty, on_delete=models.PROTECT, related_name="+")
+    product = models.ForeignKey(DimProduct, on_delete=models.PROTECT, related_name="+")
+    season = models.ForeignKey(DimSeason, on_delete=models.PROTECT, related_name="+")
+    quantity = models.IntegerField()
+    unit_mrp = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    mrp_value = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    # The sheet's LINE: MAIN LINE or FASHION BASIC.
+    order_line = models.CharField(max_length=64, null=True, blank=True)
+    extra = models.JSONField(default=dict, blank=True)
+    upload_batch = models.ForeignKey(
+        UploadBatch, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    source_row_no = models.IntegerField(null=True, blank=True)
+
+    class Meta:
+        db_table = "fact_order"
+        indexes = [
+            models.Index(fields=["brand", "season"], name="fact_order_brand_season_idx"),
+            models.Index(fields=["party", "product"], name="fact_order_party_product_idx"),
+        ]

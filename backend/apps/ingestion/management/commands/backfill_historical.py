@@ -8,6 +8,7 @@ from django.utils import timezone
 from apps.ingestion import storage
 from apps.ingestion.backfill import execute_backfill
 from apps.ingestion.models import UploadBatch
+from apps.ingestion.order_loader import normalize_order_season
 from apps.masterdata.models import BrandUploadConfig, DimBrand, DocumentType
 
 User = get_user_model()
@@ -40,6 +41,10 @@ class Command(BaseCommand):
             help="Which kind of file this is (default: tertiary sales).",
         )
         parser.add_argument(
+            "--season",
+            help="Order sheets only: the season they are for, e.g. AW26.",
+        )
+        parser.add_argument(
             "--csv-out",
             help="Also write the bad-rows CSV to this local path, in addition "
             "to object storage.",
@@ -56,6 +61,9 @@ class Command(BaseCommand):
             raise CommandError(f"no active brand '{brand_code}'") from exc
 
         document_type = options["document_type"]
+        season = normalize_order_season(options.get("season"))
+        if document_type == DocumentType.ORDER and not season:
+            raise CommandError("--season is required for an order sheet, e.g. --season AW26")
         try:
             config = BrandUploadConfig.objects.get(
                 brand=brand,
@@ -80,7 +88,7 @@ class Command(BaseCommand):
             raw_bytes = f.read()
         filename = os.path.basename(file_path)
 
-        object_key = storage.build_upload_key(brand_code, product_line, filename)
+        object_key = storage.build_upload_key(brand_code, product_line, filename, document_type)
         storage.put(object_key, io.BytesIO(raw_bytes), content_type="application/octet-stream")
 
         batch = UploadBatch.objects.create(
@@ -88,6 +96,7 @@ class Command(BaseCommand):
             config=config,
             uploaded_by=user,
             file_name=filename,
+            season=season if document_type == DocumentType.ORDER else None,
             object_key=object_key,
             status=UploadBatch.Status.VALIDATING,
             started_at=timezone.now(),

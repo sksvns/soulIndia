@@ -28,6 +28,7 @@ interface OperationsContextValue {
     brandCode: string,
     productLine: string,
     documentType?: DocumentType,
+    season?: string,
   ) => Promise<void>
   deleting: boolean
   startDelete: (target: DeleteTarget) => Promise<DeleteResult>
@@ -91,11 +92,17 @@ export function OperationsProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const startUpload = useCallback(
-    async (file: File, brandCode: string, productLine: string, documentType?: DocumentType) => {
+    async (
+      file: File,
+      brandCode: string,
+      productLine: string,
+      documentType?: DocumentType,
+      season?: string,
+    ) => {
       setUploading(true)
       setUploadBatch(null)
       try {
-        const created = await uploadFile(file, brandCode, productLine, documentType)
+        const created = await uploadFile(file, brandCode, productLine, documentType, season)
         setUploadBatch(created)
         pollUntilTerminal(created.batch_id, file.name)
       } catch (err) {

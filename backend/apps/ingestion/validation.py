@@ -68,10 +68,22 @@ def validate_rows(
             errors.extend(_tertiary_sales_errors(row, row_no, tolerance_pct))
         elif document_type in REGISTER_TYPES:
             errors.extend(_register_errors(row, row_no))
-        # Orders and closing stock get their own rules when they are built
-        # (Phase 2 Days 10 and 13); until then they carry the shared checks.
+        elif document_type == DocumentType.ORDER:
+            errors.extend(_order_errors(row, row_no))
+        # Closing stock gets its own rules when it is built; until then it
+        # carries the shared checks.
 
     return errors
+
+
+def _order_errors(row: dict, row_no: int) -> list[IngestionError]:
+    """An order line asks for something. A zero or negative quantity asks
+    for nothing -- unlike a register, where zero is a real line -- so it is
+    reported rather than loaded as an order that cannot be short."""
+    quantity = row.get("quantity")
+    if quantity is not None and quantity <= 0:
+        return [IngestionError(row_no, "quantity", quantity, "an order quantity must be positive")]
+    return []
 
 
 def _register_errors(row: dict, row_no: int) -> list[IngestionError]:
