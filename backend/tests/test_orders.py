@@ -109,6 +109,9 @@ def test_order_lines_load_by_gender_for_the_named_season(pepe, super_admin_user)
     assert line.order_line == "MAIN LINE"
     assert line.extra["STORE CODE"] == "Teens World"
     assert line.extra["order_category"] == "DENIM"
+    assert "own_stock" not in line.extra
+    buffer = orders.get(party__party_name="PEPE JEANS - SOUL INDIA - BUFFER")
+    assert buffer.extra["own_stock"] is True
 
 
 @pytest.mark.django_db

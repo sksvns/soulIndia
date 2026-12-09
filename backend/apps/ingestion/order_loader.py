@@ -51,6 +51,8 @@ def _order_extra(row: dict) -> dict:
     extra = _extra(row)
     if row.get("category"):
         extra["order_category"] = row["category"]
+    if row.get("own_stock"):
+        extra["own_stock"] = True
     return extra
 
 
@@ -61,8 +63,18 @@ def load_order_batch(batch, rows: list[dict]) -> list[dict]:
     if not rows:
         return []
     season_code = batch.season
+    # Soul India's own stock orders (e.g. "... - BUFFER"): part of the order
+    # on the brand, but no retailer's, so the secondary tier leaves them out.
+    own_stock = [
+        needle.upper()
+        for needle in (batch.config.validation_rules.get("own_stock") or {}).get(
+            "party_contains", []
+        )
+    ]
     for row in rows:
         row["season"] = season_code
+        name = (row.get("party_name") or "").upper()
+        row["own_stock"] = any(needle in name for needle in own_stock)
     season_id = dimension_resolver.resolve_seasons(rows)[season_code]
 
     brand_ids = _brands_covered(batch)
