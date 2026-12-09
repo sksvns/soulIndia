@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Alert, Card, Segmented, Space, Spin, Statistic, Table, Tooltip, Typography } from 'antd'
+import { Alert, Card, Segmented, Space, Spin, Statistic, Table, Typography } from 'antd'
+import { Link } from 'react-router-dom'
 import type { ColumnsType } from 'antd/es/table'
 import {
   fetchPurchaseFilterOptions,
@@ -71,16 +72,6 @@ function columns(tier: ReturnsTier, by: ReturnsGrouping): ColumnsType<ReturnsRow
       render: pct,
     },
     {
-      title: (
-        <Tooltip title="Shown once order data is loaded">
-          <span>% of ordered</span>
-        </Tooltip>
-      ),
-      key: 'of_ordered',
-      align: 'right',
-      render: () => <Typography.Text type="secondary">—</Typography.Text>,
-    },
-    {
       title: `${moved} value`,
       dataIndex: 'net_value',
       align: 'right',
@@ -98,8 +89,9 @@ function columns(tier: ReturnsTier, by: ReturnsGrouping): ColumnsType<ReturnsRow
 }
 
 /** Dispatched vs returned, with Return %, by brand, retailer or category
- * (client request, 5 Dec: "return % by brand and retailer"). The % of
- * ordered column fills in once order data is loaded. Shares the
+ * (client request, 5 Dec: "return % by brand and retailer"). Return % of
+ * ordered needs a season's orders, so it lives on Orders vs Dispatch,
+ * which is per season; this page is per date range. Shares the
  * Dashboard's universal brand and dates. */
 export function ReturnsPage() {
   const { scope } = useDashboardScope()
@@ -215,7 +207,8 @@ export function ReturnsPage() {
                     Return % compares returns and {moved.toLowerCase()} quantities within the
                     selected dates. A return can be of goods sent before the range starts, so over a
                     short range a row can pass 100%; a dash means nothing was {moved.toLowerCase()}{' '}
-                    in the range.
+                    in the range. Return % against a season's orders is on{' '}
+                    <Link to="/orders-vs-dispatch">Orders vs Dispatch</Link>.
                   </Typography.Paragraph>
                 </>
               )}

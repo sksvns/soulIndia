@@ -25,6 +25,10 @@ import type {
   ReturnsGrouping,
   ReturnsReport,
   ReturnsTier,
+  VarianceFilters,
+  VarianceGrouping,
+  VarianceReport,
+  VarianceTier,
   SizeChartResponse,
   SizeFilterOptions,
   SizeRankingResponse,
@@ -475,6 +479,19 @@ export async function fetchReturnsReport(
   refresh = false,
 ): Promise<ReturnsReport> {
   const { data } = await apiClient.get<ReturnsReport>('/analytics/returns/', {
+    params: { tier, by, brand_code: brandCode, ...filters, refresh: refresh || undefined },
+  })
+  return data
+}
+
+export async function fetchOrderVariance(
+  tier: VarianceTier,
+  by: VarianceGrouping,
+  brandCode: string | undefined,
+  filters: VarianceFilters,
+  refresh = false,
+): Promise<VarianceReport> {
+  const { data } = await apiClient.get<VarianceReport>('/analytics/orders-vs-dispatch/', {
     params: { tier, by, brand_code: brandCode, ...filters, refresh: refresh || undefined },
   })
   return data
