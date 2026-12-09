@@ -35,7 +35,7 @@ import type {
   UnlistedRetailer,
 } from '../types'
 
-const BUSINESS_TYPES: BusinessType[] = ['SIS', 'NEW SIS', 'MBO', 'TOI']
+const BUSINESS_TYPES: BusinessType[] = ['SIS', 'MBO', 'TOI']
 const PAGE_SIZE = 20
 
 // The form's shape: one business-type field per brand, flattened from

@@ -35,7 +35,10 @@ FIELD_HEADERS = {
     "address": ("ADDRESS",),
     "dealer_code": ("DEALER CODE", "STORE CODE"),
 }
-BUSINESS_TYPES = {choice.value for choice in BusinessType}
+# Values the list may carry, mapped to what is stored. NEW SIS is SIS
+# (client, 9 Dec); older lists still say NEW SIS.
+TYPE_ALIASES = {**{choice.value: choice.value for choice in BusinessType}, "NEW SIS": "SIS"}
+BUSINESS_TYPES = set(TYPE_ALIASES)
 # The list writes "NA" where a dealer does not carry a brand; read as blank,
 # or it would be neither a business type nor a code.
 BLANK_TOKENS = {"NA", "N/A", "-", "--"}
@@ -159,7 +162,7 @@ def import_dealers(file) -> DealerImportResult:
                 dealer.save()
 
             for brand_code, index in type_columns.items():
-                business_type = _header_key(_cell(row, index))
+                business_type = TYPE_ALIASES.get(_header_key(_cell(row, index)))
                 if not business_type:
                     continue
                 link, created = DealerBrand.objects.get_or_create(
