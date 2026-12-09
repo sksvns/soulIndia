@@ -19,6 +19,7 @@ was uploaded first.
 """
 
 from datetime import date
+from decimal import Decimal
 
 from django.db import connection
 
@@ -66,6 +67,7 @@ def _from_sql(table: str) -> str:
         JOIN dim_calendar c ON c.date_id = f.date_id
         JOIN dim_product p ON p.product_id = f.product_id
         JOIN dim_party pt ON pt.party_id = f.party_id
+        JOIN dim_brand b ON b.brand_id = f.brand_id
         LEFT JOIN product_season ps ON ps.product_id = f.product_id
         LEFT JOIN dim_season s ON s.season_id = COALESCE(f.season_id, ps.season_id)
         WHERE f.brand_id = ANY(%(brand_ids)s) {{where}}
@@ -151,7 +153,11 @@ _PERIOD_EXPRESSIONS = {
 }
 
 # Allowlist, interpolated like REGISTER_TABLES.
-RANKING_DIMENSIONS = {"category": "COALESCE(p.category, 'Unknown')", "party": "pt.party_name"}
+RANKING_DIMENSIONS = {
+    "category": "COALESCE(p.category, 'Unknown')",
+    "party": "pt.party_name",
+    "brand": "b.brand_name",
+}
 
 
 def register_breakdown(table_key: str, brand_ids: list[int], filters: dict) -> dict:
@@ -243,3 +249,31 @@ def register_filter_options(table_key: str, brand_ids: list[int]) -> dict:
         "date_min": first.isoformat() if isinstance(first, date) else None,
         "date_max": last.isoformat() if isinstance(last, date) else None,
     }
+
+
+def return_pct(returned_quantity, quantity) -> Decimal | None:
+    """Returned as a share of what was dispatched, by units. Returns are
+    stored negative; the share is not. None when nothing was dispatched
+    -- a return with no dispatch in the period has no meaningful %.
+
+    Of dispatched *in the same period*: a return in October may be of
+    goods sent in September. Over a short range that can push a row past
+    100%; over a season it settles. The % of ordered arrives with the
+    orders data."""
+    if not quantity:
+        return None
+    return round(Decimal(100) * abs(Decimal(returned_quantity)) / Decimal(quantity), 2)
+
+
+def returns_report(table_key: str, brand_ids: list[int], filters: dict, by: str) -> dict:
+    """Dispatched vs returned for one tier, by brand, retailer or
+    category, with the total over the same rows."""
+    rows = register_ranking(table_key, brand_ids, filters, by)
+    for row in rows:
+        row["return_pct"] = return_pct(row["returned_quantity"], row["quantity"])
+    total = {
+        field: sum((row[field] for row in rows), Decimal(0))
+        for field in ("quantity", "net_value", "returned_quantity", "returned_net_value")
+    }
+    total["return_pct"] = return_pct(total["returned_quantity"], total["quantity"])
+    return {"rows": rows, "total": total}

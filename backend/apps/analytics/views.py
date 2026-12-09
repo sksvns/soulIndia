@@ -1211,6 +1211,75 @@ class SalesDetailView(RegisterDetailView):
     default_ranking = "party"
 
 
+# Which register holds each tier, and what a tier's rows can be grouped
+# by. A purchase's party is the supplier -- one per brand -- so the
+# primary tier has no "by retailer".
+RETURNS_TIERS = {
+    "primary": ("purchase", ("brand", "category")),
+    "secondary": ("secondary", ("brand", "party", "category")),
+}
+
+
+class ReturnsReportView(APIView):
+    """Dispatched vs returned, with Return %, for either tier: purchases
+    against returns to the supplier, or sales against retailers'
+    returns. By brand, by retailer (secondary only), or by category
+    (client request, 5 Dec: "return % by brand and retailer")."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        parameters=[
+            *REGISTER_FILTER_PARAMS,
+            OpenApiParameter("tier", str, enum=sorted(RETURNS_TIERS)),
+            OpenApiParameter("by", str, enum=sorted(register_queries.RANKING_DIMENSIONS)),
+            REFRESH_PARAM,
+        ]
+    )
+    def get(self, request):
+        tier = request.query_params.get("tier", "secondary")
+        if tier not in RETURNS_TIERS:
+            return Response(
+                {"detail": f"tier must be one of {sorted(RETURNS_TIERS)}"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        table_key, groupings = RETURNS_TIERS[tier]
+        by = request.query_params.get("by", "brand")
+        if by not in groupings:
+            return Response(
+                {"detail": f"the {tier} tier can be grouped by {', '.join(groupings)}"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        brand_ids, brand_code = _resolve_optional_brand_ids(request)
+        filters, error = _parse_register_filters(request)
+        if error:
+            return error
+
+        def compute():
+            return register_queries.returns_report(table_key, brand_ids, filters, by)
+
+        if brand_code:
+            data, cache_hit, cached_at = cache.get_or_compute(
+                brand_ids[0],
+                "returns_report",
+                {**filters, "tier": tier, "by": by},
+                compute,
+                force_refresh=_force_refresh(request),
+            )
+        else:
+            data, cache_hit, cached_at = compute(), False, timezone.now().isoformat()
+        return Response(
+            {
+                **data,
+                "tier": tier,
+                "by": by,
+                "brand_code": brand_code,
+                "cache_hit": cache_hit,
+                "cached_at": cached_at,
+            }
+        )
+
+
 class PurchaseSummaryView(RegisterSummaryView):
     """Purchase section: QTY PURCHASED, BILLED AMOUNT, MRP AMOUNT, TAX
     AMOUNT, with returns to the supplier beside them."""

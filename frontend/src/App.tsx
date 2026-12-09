@@ -9,6 +9,7 @@ import { PurchaseDashboardPage } from './pages/PurchaseDashboardPage'
 import { SalesDashboardPage } from './pages/SalesDashboardPage'
 import { TertiaryDashboardPage } from './pages/TertiaryDashboardPage'
 import { L2LPage } from './pages/L2LPage'
+import { ReturnsPage } from './pages/ReturnsPage'
 import { StoresPage } from './pages/StoresPage'
 import { CategoriesPage } from './pages/CategoriesPage'
 import { SubcategoriesPage } from './pages/SubcategoriesPage'
@@ -34,6 +35,7 @@ function App() {
                 <Route path="dashboard/sales" element={<SalesDashboardPage />} />
                 <Route path="dashboard/tertiary" element={<TertiaryDashboardPage />} />
                 <Route path="l2l" element={<L2LPage />} />
+                <Route path="returns" element={<ReturnsPage />} />
                 <Route path="stores" element={<StoresPage />} />
                 <Route path="categories" element={<CategoriesPage />} />
                 <Route path="subcategories" element={<SubcategoriesPage />} />
