@@ -16,11 +16,21 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
+# pyxlsb returns a cell holding an Excel error as its hex code, as text:
+# "0x2a" is #N/A, "0x17" #REF!, and so on. Pepe's OVD workbook has them
+# wherever a lookup failed (GENDER, CATEGORY, SEASON...). Read as text they
+# would become a product's category "0x2a"; they are blanks.
+XLSB_ERROR_CODES = {"0x00", "0x07", "0x0f", "0x17", "0x1d", "0x24", "0x2a", "0x2b"}
+
 ENGINE_BY_EXTENSION = {
     ".xlsx": "openpyxl",
     ".xls": "xlrd",
     ".xlsb": "pyxlsb",
 }
+
+
+def blank_xlsb_errors(df: pd.DataFrame) -> pd.DataFrame:
+    return df.map(lambda v: None if isinstance(v, str) and v in XLSB_ERROR_CODES else v)
 
 
 def read_source_file(
@@ -66,6 +76,8 @@ def read_source_file(
         else:
             resolved_sheet = sheet_name if sheet_name else 0
         df = workbook.parse(sheet_name=resolved_sheet, dtype=object, header=header_row)
+        if engine == "pyxlsb":
+            df = blank_xlsb_errors(df)
     else:
         raise ValueError(f"unsupported file extension: {extension!r}")
 

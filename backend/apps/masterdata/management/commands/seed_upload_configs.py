@@ -14,6 +14,8 @@ CONFIG_FILES = [
     "pepe_kids_kids.json",
     "killer_purchase.json",
     "killer_secondary.json",
+    "pepe_purchase.json",
+    "pepe_secondary.json",
 ]
 
 
