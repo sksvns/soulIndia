@@ -1,4 +1,5 @@
 import { SalesSection } from '../components/RegisterSection'
+import { TierPanel } from '../components/TierPanel'
 import { UniversalFilterBar } from '../components/UniversalFilterBar'
 
 // Dashboard > Sales: Sales to retailers with their charts and a by-retailer table (client feedback, 5 Dec). Shares the
@@ -7,7 +8,9 @@ export function SalesDashboardPage() {
   return (
     <>
       <UniversalFilterBar />
-      <SalesSection withCharts />
+      <TierPanel tier="secondary">
+        <SalesSection withCharts />
+      </TierPanel>
     </>
   )
 }

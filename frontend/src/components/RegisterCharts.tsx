@@ -7,7 +7,7 @@ import { CacheStatus } from './CacheStatus'
 import { formatINR, formatNumber } from '../utils/format'
 import type { RegisterDetail, RegisterDetailRow, RegisterFilters, RegisterTotals } from '../types'
 
-const GRANULARITY_TITLE = { year: 'year', month: 'month', week: 'week' } as const
+const GRANULARITY_TITLE = { year: 'Year', month: 'Month', week: 'Week' } as const
 
 export interface ChartLabels {
   // Card titles, reused so a chart never names a figure differently from

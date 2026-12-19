@@ -30,9 +30,9 @@ const childLabel = (text: string) => <span style={{ paddingLeft: 24 }}>{text}</s
 const NAV_ITEMS = [
   { key: '/', icon: <DashboardOutlined />, label: 'Dashboard' },
   // The per-tier pages under the Dashboard overview (client feedback,
-  // 5 Dec), in the order goods move.
-  { key: '/dashboard/purchase', label: childLabel('Purchase') },
-  { key: '/dashboard/sales', label: childLabel('Sales') },
+  // 5 Dec), in the order goods move, named as the client names the tiers.
+  { key: '/dashboard/purchase', label: childLabel('Primary') },
+  { key: '/dashboard/sales', label: childLabel('Secondary') },
   { key: '/dashboard/tertiary', label: childLabel('Tertiary') },
   { key: '/l2l', label: childLabel('L2L') },
   { key: '/orders-vs-dispatch', icon: <SwapOutlined />, label: 'Orders vs Dispatch' },

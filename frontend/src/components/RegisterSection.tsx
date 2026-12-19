@@ -189,7 +189,7 @@ const PURCHASE_CHARTS = {
     values: moneyCards(PURCHASE_CARDS),
     quantity: 'Quantity Purchased',
     returned: 'Returned to supplier',
-    rankingTitle: 'By category',
+    rankingTitle: 'By Category',
     rankingColumn: 'Category',
   },
 }
@@ -200,7 +200,7 @@ const SALES_CHARTS = {
     values: moneyCards(SALES_CARDS),
     quantity: 'Quantity Sold',
     returned: 'Returned by retailers',
-    rankingTitle: 'By retailer',
+    rankingTitle: 'By Retailer',
     rankingColumn: 'Retailer',
   },
 }

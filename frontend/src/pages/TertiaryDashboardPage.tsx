@@ -1,4 +1,5 @@
 import { TertiarySection } from '../components/TertiarySection'
+import { TierPanel } from '../components/TierPanel'
 import { UniversalFilterBar } from '../components/UniversalFilterBar'
 
 // Sell-through with its charts: what the Dashboard was before the
@@ -8,7 +9,9 @@ export function TertiaryDashboardPage() {
   return (
     <>
       <UniversalFilterBar />
-      <TertiarySection withCharts />
+      <TierPanel tier="tertiary">
+        <TertiarySection withCharts />
+      </TierPanel>
     </>
   )
 }

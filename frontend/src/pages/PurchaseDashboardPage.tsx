@@ -1,4 +1,5 @@
 import { PurchaseSection } from '../components/RegisterSection'
+import { TierPanel } from '../components/TierPanel'
 import { UniversalFilterBar } from '../components/UniversalFilterBar'
 
 // Dashboard > Purchase: Purchases with their charts and a by-category table (client feedback, 5 Dec). Shares the
@@ -7,7 +8,9 @@ export function PurchaseDashboardPage() {
   return (
     <>
       <UniversalFilterBar />
-      <PurchaseSection withCharts />
+      <TierPanel tier="primary">
+        <PurchaseSection withCharts />
+      </TierPanel>
     </>
   )
 }
