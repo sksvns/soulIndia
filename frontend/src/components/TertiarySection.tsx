@@ -9,7 +9,7 @@ import { DashboardFilterBar } from './DashboardFilterBar'
 import { formatINR, formatNumber } from '../utils/format'
 import type { DashboardBreakdownRow, DashboardSummary, Filters } from '../types'
 
-const GRANULARITY_TITLE = { year: 'year', month: 'month', week: 'week' } as const
+const GRANULARITY_TITLE = { year: 'Year', month: 'Month', week: 'Week' } as const
 
 // Discount % isn't part of a dashboard breakdown row (unlike the
 // per-dimension ranking rows, which already carry it) -- same formula
