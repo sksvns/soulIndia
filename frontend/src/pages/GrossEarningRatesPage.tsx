@@ -21,12 +21,25 @@ import {
   previewGrossEarningRateChange,
 } from '../api/grossEarning'
 import { useFilters } from '../filters/FilterContext'
-import type { GrossEarningRate, GrossEarningRatePlan } from '../types'
+import type { GrossEarningBasis, GrossEarningRate, GrossEarningRatePlan } from '../types'
 
 const DATE_FORMAT = 'YYYY-MM-DD'
 
 function formatPeriod(startDate: string, endDate: string | null): string {
   return `${startDate} to ${endDate ?? 'open-ended'}`
+}
+
+// What the % is applied to (client, 20 Dec). Only the two values every
+// brand's sell-through file carries; TSP / MSP / net-of-GST NRV wait on the
+// client's definitions.
+const BASIS_LABEL: Record<GrossEarningBasis, string> = { MRP: 'MRP', NSV: 'Net Sales' }
+const BASIS_OPTIONS = (Object.keys(BASIS_LABEL) as GrossEarningBasis[]).map((value) => ({
+  label: BASIS_LABEL[value],
+  value,
+}))
+
+function rateLabel(percentage: string, basis: GrossEarningBasis): string {
+  return `${percentage}% of ${BASIS_LABEL[basis]}`
 }
 
 // Every side effect a submission causes, in one plain-language list --
@@ -38,19 +51,19 @@ function planDescription(plan: GrossEarningRatePlan): string[] {
   const lines: string[] = []
   for (const update of plan.updates) {
     lines.push(
-      `${formatPeriod(update.old_start_date, update.old_end_date)} (${update.percentage}%) ` +
+      `${formatPeriod(update.old_start_date, update.old_end_date)} (${rateLabel(update.percentage, update.basis)}) ` +
         `will be shortened to ${formatPeriod(update.new_start_date, update.new_end_date)}`,
     )
   }
   for (const create of plan.creates) {
     lines.push(
-      `A new period ${formatPeriod(create.start_date, create.end_date)} at ${create.percentage}% ` +
+      `A new period ${formatPeriod(create.start_date, create.end_date)} at ${rateLabel(create.percentage, create.basis)} ` +
         `will be created (split off from an existing period)`,
     )
   }
   for (const del of plan.deletes) {
     lines.push(
-      `${formatPeriod(del.start_date, del.end_date)} (${del.percentage}%) will be removed entirely`,
+      `${formatPeriod(del.start_date, del.end_date)} (${rateLabel(del.percentage, del.basis)}) will be removed entirely`,
     )
   }
   return lines
@@ -74,6 +87,7 @@ export function GrossEarningRatesTab() {
   const [endDate, setEndDate] = useState<Dayjs | null>(null)
   const [openEnded, setOpenEnded] = useState(false)
   const [percentage, setPercentage] = useState<number | null>(5)
+  const [basis, setBasis] = useState<GrossEarningBasis>('MRP')
 
   const loadPeriods = () => {
     setPeriodsLoading(true)
@@ -93,6 +107,7 @@ export function GrossEarningRatesTab() {
     setEndDate(null)
     setOpenEnded(false)
     setPercentage(5)
+    setBasis('MRP')
   }
 
   const startEdit = (period: GrossEarningRate) => {
@@ -104,6 +119,7 @@ export function GrossEarningRatesTab() {
     setEndDate(period.end_date ? dayjs(period.end_date) : null)
     setOpenEnded(period.end_date === null)
     setPercentage(Number(period.percentage))
+    setBasis(period.basis)
   }
 
   const handleDelete = (period: GrossEarningRate) => {
@@ -114,7 +130,7 @@ export function GrossEarningRatesTab() {
       okButtonProps: { danger: true },
       content: (
         <p>
-          {formatPeriod(period.start_date, period.end_date)} ({period.percentage}%) will be
+          {formatPeriod(period.start_date, period.end_date)} ({rateLabel(period.percentage, period.basis)}) will be
           removed. Dates it covered fall back to the default rate.
         </p>
       ),
@@ -132,6 +148,7 @@ export function GrossEarningRatesTab() {
       startDate: startDate.format(DATE_FORMAT),
       endDate: openEnded ? null : (endDate as Dayjs).format(DATE_FORMAT),
       percentage: percentage.toFixed(2),
+      basis,
       rateId: editingRateId,
     }
 
@@ -210,6 +227,11 @@ export function GrossEarningRatesTab() {
             render: (v: string) => `${v}%`,
           },
           {
+            title: 'Applied on',
+            dataIndex: 'basis',
+            render: (v: GrossEarningBasis) => BASIS_LABEL[v],
+          },
+          {
             title: '',
             key: 'actions',
             render: (_, period) => (
@@ -270,6 +292,14 @@ export function GrossEarningRatesTab() {
               max={100}
               step={0.5}
               suffix="%"
+            />
+          </Form.Item>
+          <Form.Item label="Applied on">
+            <Select
+              style={{ width: 130 }}
+              value={basis}
+              onChange={setBasis}
+              options={BASIS_OPTIONS}
             />
           </Form.Item>
           <Form.Item>

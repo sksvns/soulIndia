@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Card, Statistic, Spin, Empty, Alert, theme } from 'antd'
+import { Card, Statistic, Spin, Empty, Alert, Tooltip, theme } from 'antd'
 import ReactECharts from 'echarts-for-react'
 import { fetchDashboardSummary } from '../api/analytics'
 import { useDashboardScope } from '../filters/DashboardScopeContext'
@@ -211,7 +211,11 @@ export function TertiarySection({ withCharts = false }: { withCharts?: boolean }
                 </Card>
                 <Card>
                   <Statistic
-                    title="Gross Earning"
+                    title={
+                      <Tooltip title="Each brand's % from Setup 1, applied to MRP or Net Sales as that period is set">
+                        <span>Gross Earning</span>
+                      </Tooltip>
+                    }
                     value={summary.total.gross_earning}
                     formatter={(v) => formatINR(Number(v))}
                   />

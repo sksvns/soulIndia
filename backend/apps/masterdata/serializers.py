@@ -10,6 +10,7 @@ from .models import (
     Dealer,
     DealerBrand,
     DimBrand,
+    GrossEarningBasis,
 )
 
 
@@ -32,7 +33,7 @@ class BrandGrossEarningRateSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = BrandGrossEarningRate
-        fields = ["rate_id", "brand_code", "start_date", "end_date", "percentage"]
+        fields = ["rate_id", "brand_code", "start_date", "end_date", "percentage", "basis"]
 
 
 class GrossEarningRateChangeRequestSerializer(serializers.Serializer):
@@ -46,6 +47,9 @@ class GrossEarningRateChangeRequestSerializer(serializers.Serializer):
         max_digits=5, decimal_places=2, min_value=Decimal("0"), max_value=Decimal("100")
     )
     rate_id = serializers.IntegerField(required=False, allow_null=True, default=None)
+    basis = serializers.ChoiceField(
+        choices=GrossEarningBasis.choices, required=False, default=GrossEarningBasis.MRP
+    )
 
     def validate(self, data):
         if data.get("end_date") is not None and data["end_date"] < data["start_date"]:
