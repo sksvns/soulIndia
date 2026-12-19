@@ -8,17 +8,20 @@ import {
   Form,
   Input,
   Modal,
+  Popconfirm,
   Select,
   Space,
   Table,
   Tag,
   Typography,
   Upload,
+  message,
 } from 'antd'
 import { PlusOutlined, UploadOutlined } from '@ant-design/icons'
 import { isAxiosError } from 'axios'
 import {
   createDealer,
+  deleteDealer,
   fetchDealers,
   fetchUnlistedRetailers,
   importDealers,
@@ -37,6 +40,10 @@ import type {
 
 const BUSINESS_TYPES: BusinessType[] = ['SIS', 'MBO', 'TOI']
 const PAGE_SIZE = 20
+
+// The "billed but not on the dealer list" section, hidden for now (client,
+// 20 Dec). The endpoint stays; flip this to bring the section back.
+const SHOW_UNLISTED_RETAILERS = false
 
 // The form's shape: one business-type field per brand, flattened from
 // DealerInput.brand_types so each is a plain Select.
@@ -269,11 +276,13 @@ export function DealersTab() {
       .finally(() => {
         if (!cancelled) setLoading(false)
       })
-    fetchUnlistedRetailers()
-      .then((rows) => {
-        if (!cancelled) setUnlisted(rows)
-      })
-      .catch(() => undefined)
+    if (SHOW_UNLISTED_RETAILERS) {
+      fetchUnlistedRetailers()
+        .then((rows) => {
+          if (!cancelled) setUnlisted(rows)
+        })
+        .catch(() => undefined)
+    }
     return () => {
       cancelled = true
     }
@@ -400,15 +409,37 @@ export function DealersTab() {
             title: '',
             key: 'edit',
             render: (_, dealer) => (
-              <Button type="link" onClick={() => setEditing(dealer)}>
-                Edit
-              </Button>
+              <Space size={0}>
+                <Button type="link" onClick={() => setEditing(dealer)}>
+                  Edit
+                </Button>
+                {/* Removing duplicates (client, 20 Dec). */}
+                <Popconfirm
+                  title={`Delete ${dealer.name}?`}
+                  description="Its business types go with it. Re-importing a list that still has this dealer brings it back."
+                  okText="Delete"
+                  okButtonProps={{ danger: true }}
+                  onConfirm={async () => {
+                    try {
+                      await deleteDealer(dealer.dealer_id)
+                      message.success(`Deleted ${dealer.name}.`)
+                      load()
+                    } catch {
+                      message.error('Could not delete the dealer.')
+                    }
+                  }}
+                >
+                  <Button type="link" danger>
+                    Delete
+                  </Button>
+                </Popconfirm>
+              </Space>
             ),
           },
         ]}
       />
 
-      {unlisted.length > 0 && (
+      {SHOW_UNLISTED_RETAILERS && unlisted.length > 0 && (
         <Collapse
           items={[
             {

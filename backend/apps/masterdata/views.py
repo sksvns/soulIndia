@@ -276,7 +276,18 @@ class DealerListView(APIView):
 
 
 class DealerDetailView(APIView):
+    """Editing a dealer, or deleting one -- the client's way to remove
+    duplicates (20 Dec). Deleting takes its brand types with it; a retailer
+    it covered reads "Not in dealer list" in the Sales filter until a
+    dealer covers it again. Re-importing a list that still has the dealer
+    brings it back."""
+
     permission_classes = [IsAuthenticated]
+
+    def delete(self, request, dealer_id):
+        get_object_or_404(Dealer, dealer_id=dealer_id).delete()
+        _bust_every_brand()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     def patch(self, request, dealer_id):
         dealer = get_object_or_404(Dealer, dealer_id=dealer_id)

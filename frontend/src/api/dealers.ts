@@ -50,3 +50,7 @@ export async function fetchUnlistedRetailers(): Promise<UnlistedRetailer[]> {
   )
   return data.results
 }
+
+export async function deleteDealer(dealerId: number): Promise<void> {
+  await apiClient.delete(`/masterdata/dealers/${dealerId}/`)
+}
