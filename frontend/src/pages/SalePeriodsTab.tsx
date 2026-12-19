@@ -3,10 +3,12 @@ import {
   Alert,
   Button,
   Card,
+  Col,
   DatePicker,
   Form,
   Input,
   Modal,
+  Row,
   Select,
   Space,
   Table,
@@ -186,64 +188,88 @@ export function SalePeriodsTab() {
       />
 
       <Card size="small" title={editingId ? 'Edit sale period' : 'Add a sale period'}>
-        <Form layout="inline">
-          <Form.Item label="Brand">
-            <Select
-              style={{ width: 160 }}
-              placeholder="Brand"
-              loading={brandsLoading}
-              value={formBrandCode}
-              onChange={setFormBrandCode}
-              // Write-once server-side: moving a window to another brand
-              // is a delete-and-recreate, not an edit.
-              disabled={editingId !== null}
-              options={brands.map((b) => ({ label: b.brand_name, value: b.brand_code }))}
-            />
-          </Form.Item>
-          <Form.Item label="Sale period">
-            <Select
-              style={{ width: 130 }}
-              placeholder="Sale period"
-              value={salePeriod}
-              onChange={setSalePeriod}
-              options={SALE_PERIOD_OPTIONS}
-            />
-          </Form.Item>
-          <Form.Item
-            label="Season"
-            validateStatus={
-              seasonLabel.length > 0 && seasonLabel.trim().length !== SEASON_LENGTH
-                ? 'error'
-                : undefined
-            }
-            help={
-              seasonLabel.length > 0 && seasonLabel.trim().length !== SEASON_LENGTH
-                ? 'Exactly 4 characters'
-                : undefined
-            }
-          >
-            <Input
-              style={{ width: 110 }}
-              placeholder="SS26"
-              maxLength={SEASON_LENGTH}
-              value={seasonLabel}
-              onChange={(e) => setSeasonLabel(e.target.value.toUpperCase())}
-            />
-          </Form.Item>
-          <Form.Item label="Start date">
-            <DatePicker value={startDate} onChange={setStartDate} format={DATE_FORMAT} />
-          </Form.Item>
-          <Form.Item label="End date">
-            <DatePicker value={endDate} onChange={setEndDate} format={DATE_FORMAT} />
-          </Form.Item>
-          <Form.Item>
-            <Space>
-              <Button type="primary" loading={saving} disabled={!canSubmit} onClick={handleSubmit}>
-                {editingId ? 'Save changes' : 'Add sale period'}
-              </Button>
-              {editingId && <Button onClick={resetForm}>Cancel</Button>}
-            </Space>
-          </Form.Item>
+        {/* The same grid as Setup 1, labels above: which window, then its
+            dates. Stacks to one column on a narrow screen. */}
+        <Form layout="vertical">
+          <Row gutter={16}>
+            <Col xs={24} md={8}>
+              <Form.Item label="Brand">
+                <Select
+                  style={{ width: '100%' }}
+                  placeholder="Brand"
+                  loading={brandsLoading}
+                  value={formBrandCode}
+                  onChange={setFormBrandCode}
+                  // Write-once server-side: moving a window to another brand
+                  // is a delete-and-recreate, not an edit.
+                  disabled={editingId !== null}
+                  options={brands.map((b) => ({ label: b.brand_name, value: b.brand_code }))}
+                />
+              </Form.Item>
+            </Col>
+            <Col xs={12} md={8}>
+              <Form.Item label="Sale period">
+                <Select
+                  style={{ width: '100%' }}
+                  placeholder="Sale period"
+                  value={salePeriod}
+                  onChange={setSalePeriod}
+                  options={SALE_PERIOD_OPTIONS}
+                />
+              </Form.Item>
+            </Col>
+            <Col xs={12} md={8}>
+              <Form.Item
+                label="Season"
+                validateStatus={
+                  seasonLabel.length > 0 && seasonLabel.trim().length !== SEASON_LENGTH
+                    ? 'error'
+                    : undefined
+                }
+                help={
+                  seasonLabel.length > 0 && seasonLabel.trim().length !== SEASON_LENGTH
+                    ? 'Exactly 4 characters'
+                    : undefined
+                }
+              >
+                <Input
+                  style={{ width: '100%' }}
+                  placeholder="SS26"
+                  maxLength={SEASON_LENGTH}
+                  value={seasonLabel}
+                  onChange={(e) => setSeasonLabel(e.target.value.toUpperCase())}
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={16}>
+            <Col xs={12} md={8}>
+              <Form.Item label="Start date">
+                <DatePicker
+                  style={{ width: '100%' }}
+                  value={startDate}
+                  onChange={setStartDate}
+                  format={DATE_FORMAT}
+                />
+              </Form.Item>
+            </Col>
+            <Col xs={12} md={8}>
+              <Form.Item label="End date">
+                <DatePicker
+                  style={{ width: '100%' }}
+                  value={endDate}
+                  onChange={setEndDate}
+                  format={DATE_FORMAT}
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Space>
+            <Button type="primary" loading={saving} disabled={!canSubmit} onClick={handleSubmit}>
+              {editingId ? 'Save changes' : 'Add sale period'}
+            </Button>
+            {editingId && <Button onClick={resetForm}>Cancel</Button>}
+          </Space>
         </Form>
       </Card>
     </Space>
