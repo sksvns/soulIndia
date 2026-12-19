@@ -452,3 +452,37 @@ class DealerBrand(models.Model):
             models.UniqueConstraint(fields=["dealer", "brand"], name="uniq_dealer_brand"),
         ]
         indexes = [models.Index(fields=["brand", "business_type"], name="dealer_brand_type_idx")]
+
+
+# Where a fit the client's mapping does not name goes, and where a product
+# with no fit goes: "NA should go on other fits" (client, 20 Dec).
+OTHER_FIT = "OTHERS"
+
+
+class FitMapping(models.Model):
+    """The client's own fit list (20 Dec): Killer's export alone carries
+    112 fit spellings ("BIG/B C/P SLIM FIT", "KS-071 F/S SLENDER FIT"...),
+    which made every Fit filter unusable. He mapped each to one of about 30
+    real fits; a fit he left blank, or a product with none, is OTHERS.
+
+    Applied to dim_product.fit itself (see masterdata.fit_mapping), so
+    every page, filter and view shows the mapped fit with no query aware of
+    it. The fit as the brand wrote it is kept on the product
+    (extra["raw_fit"]), so a corrected mapping re-applies cleanly.
+
+    Per brand: the same spelling can mean different fits in different
+    brands' catalogues. A brand with no rows here is left untouched --
+    Kraus has no fit data, and OTHERS on every Kraus product would be
+    noise.
+    """
+
+    brand = models.ForeignKey(DimBrand, on_delete=models.CASCADE, related_name="fit_mappings")
+    # Upper-cased, whitespace collapsed -- the form apply_fit_mapping looks up.
+    raw_fit = models.CharField(max_length=64)
+    fit = models.CharField(max_length=64)
+
+    class Meta:
+        db_table = "fit_mapping"
+        constraints = [
+            models.UniqueConstraint(fields=["brand", "raw_fit"], name="uniq_brand_raw_fit"),
+        ]

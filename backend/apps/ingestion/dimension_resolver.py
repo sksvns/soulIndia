@@ -5,6 +5,7 @@ rows during load, zero code changes" (docs/architecture.md, extensibility
 principle), but only for files that are otherwise clean.
 """
 
+from apps.masterdata.fit_mapping import mapped_fit, mapping_for
 from apps.masterdata.models import DimCalendar, DimParty, DimProduct, DimSeason, DimStore
 
 
@@ -128,6 +129,9 @@ def resolve_products(brand, rows: list[dict]) -> dict[str, int]:
             if barcode in missing and barcode not in first_row_by_barcode:
                 first_row_by_barcode[barcode] = row
 
+        # The client's fit mapping, when the brand has one: a new product
+        # gets its mapped fit, and keeps the brand's spelling beside it.
+        fits = mapping_for(brand)
         DimProduct.objects.bulk_create(
             [
                 DimProduct(
@@ -137,7 +141,8 @@ def resolve_products(brand, rows: list[dict]) -> dict[str, int]:
                     category=row.get("category"),
                     sub_category=row.get("sub_category"),
                     gender=row.get("gender"),
-                    fit=row.get("fit"),
+                    fit=mapped_fit(fits, row.get("fit")) if fits else row.get("fit"),
+                    extra={"raw_fit": row.get("fit")} if fits else {},
                     color=row.get("color"),
                     size=row.get("size"),
                     print_type=row.get("print_type"),
