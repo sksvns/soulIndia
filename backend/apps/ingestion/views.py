@@ -12,7 +12,7 @@ from rest_framework.views import APIView
 
 from apps.masterdata.models import BrandUploadConfig, DimBrand, DocumentType
 
-from . import storage
+from . import register_delete, storage
 from .loader import DataAlterationNotPermitted, delete_by_filter, months_with_data, preview_delete
 from .models import UploadBatch
 from .order_loader import normalize_order_season
@@ -158,6 +158,67 @@ def _resolve_brand_config_and_year(params):
     )
 
     return (brand, product_line, financial_year), None
+
+
+DELETABLE_TYPES = (
+    DocumentType.TERTIARY_SALES,
+    DocumentType.PRIMARY_PURCHASE,
+    DocumentType.SECONDARY_SALES,
+    DocumentType.ORDER,
+)
+
+
+def _delete_document_type(params):
+    """Which kind of data a Delete Data request is about. Omitted means
+    tertiary sales, so every existing caller is unchanged."""
+    document_type = params.get("document_type") or DocumentType.TERTIARY_SALES
+    if document_type not in DELETABLE_TYPES:
+        return None, Response(
+            {"detail": f"document_type must be one of {list(DELETABLE_TYPES)}"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    return document_type, None
+
+
+def _resolve_register_target(params, with_months: bool):
+    """Registers: brand + financial_year (+ months). No product line -- a
+    register's rows are the brand's whatever config loaded them."""
+    brand_code = params.get("brand_code", "")
+    financial_year = params.get("financial_year", "")
+    if not brand_code or not financial_year:
+        return None, Response(
+            {"detail": "brand_code and financial_year are required"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if not FINANCIAL_YEAR_RE.match(financial_year):
+        return None, Response(
+            {"detail": f"financial_year must look like '25-26', got '{financial_year}'"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    brand = get_object_or_404(DimBrand, brand_code=brand_code.upper(), active=True)
+    if not with_months:
+        return (brand, financial_year, None), None
+    months, error = _parse_months(params.get("months", ""))
+    if error:
+        return None, error
+    return (brand, financial_year, months), None
+
+
+def _resolve_order_target(params, with_season: bool):
+    """Orders: brand (+ season)."""
+    brand_code = params.get("brand_code", "")
+    if not brand_code:
+        return None, Response(
+            {"detail": "brand_code is required"}, status=status.HTTP_400_BAD_REQUEST
+        )
+    brand = get_object_or_404(DimBrand, brand_code=brand_code.upper(), active=True)
+    season = normalize_order_season(params.get("season"))
+    if with_season and not season:
+        return None, Response(
+            {"detail": "season is required to delete orders, e.g. AW26"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    return (brand, season), None
 
 
 def _resolve_delete_target(params):
@@ -386,6 +447,39 @@ class MonthsWithDataView(APIView):
         responses=MONTHS_WITH_DATA_RESPONSE_SERIALIZER,
     )
     def get(self, request):
+        document_type, error = _delete_document_type(request.query_params)
+        if error:
+            return error
+        if document_type == DocumentType.ORDER:
+            target, error = _resolve_order_target(request.query_params, with_season=False)
+            if error:
+                return error
+            seasons = register_delete.order_seasons_with_data(target[0])
+            return Response(
+                {
+                    "seasons": [
+                        {
+                            "season": s["season__season_code"],
+                            "row_count": s["row_count"],
+                            "quantity": s["quantity"],
+                        }
+                        for s in seasons
+                    ]
+                }
+            )
+        if document_type in register_delete.REGISTER_TABLES:
+            target, error = _resolve_register_target(request.query_params, with_months=False)
+            if error:
+                return error
+            brand, financial_year, _ = target
+            return Response(
+                {
+                    "months": register_delete.register_months_with_data(
+                        document_type, brand, financial_year
+                    )
+                }
+            )
+
         resolved, error = _resolve_brand_config_and_year(request.query_params)
         if error:
             return error
@@ -429,6 +523,20 @@ class DeletePreviewView(APIView):
         responses=DELETE_PREVIEW_RESPONSE_SERIALIZER,
     )
     def get(self, request):
+        document_type, error = _delete_document_type(request.query_params)
+        if error:
+            return error
+        if document_type == DocumentType.ORDER:
+            target, error = _resolve_order_target(request.query_params, with_season=True)
+            if error:
+                return error
+            return Response(register_delete.preview_order_delete(*target))
+        if document_type in register_delete.REGISTER_TABLES:
+            target, error = _resolve_register_target(request.query_params, with_months=True)
+            if error:
+                return error
+            return Response(register_delete.preview_register_delete(document_type, *target))
+
         target, error = _resolve_delete_target(request.query_params)
         if error:
             return error
@@ -463,6 +571,12 @@ class DeleteDataView(APIView):
 
     @extend_schema(request=DELETE_REQUEST_SERIALIZER, responses=DELETE_RESPONSE_SERIALIZER)
     def post(self, request):
+        document_type, error = _delete_document_type(request.data)
+        if error:
+            return error
+        if document_type != DocumentType.TERTIARY_SALES:
+            return self._delete_register_or_orders(request, document_type)
+
         target, error = _resolve_delete_target(request.data)
         if error:
             return error
@@ -483,5 +597,34 @@ class DeleteDataView(APIView):
             product_line,
             financial_year,
             months,
+        )
+        return Response({"deleted_count": deleted_count})
+
+    def _delete_register_or_orders(self, request, document_type):
+        """Same gate and audit as sell-through: register_delete decides
+        allow/block and records the attempt either way."""
+        if document_type == DocumentType.ORDER:
+            target, error = _resolve_order_target(request.data, with_season=True)
+            if error:
+                return error
+            delete = lambda: register_delete.delete_orders(*target, request.user)  # noqa: E731
+        else:
+            target, error = _resolve_register_target(request.data, with_months=True)
+            if error:
+                return error
+            delete = lambda: register_delete.delete_registers(  # noqa: E731
+                document_type, *target, request.user
+            )
+        try:
+            deleted_count = delete()
+        except DataAlterationNotPermitted as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
+        logger.info(
+            "user %s deleted %s %s row(s) for %s: %s",
+            request.user.email,
+            deleted_count,
+            document_type,
+            target[0].brand_code,
+            target[1:],
         )
         return Response({"deleted_count": deleted_count})
