@@ -144,7 +144,7 @@ function DealerFormModal({ brands, dealer, onClose, onSaved }: DealerFormModalPr
       <Form form={form} layout="vertical" requiredMark="optional">
         <Form.Item
           name="name"
-          label="Dealer name"
+          label="Dealer Name"
           rules={[{ required: true, whitespace: true, message: 'Name is required.' }]}
         >
           <Input />
@@ -157,7 +157,7 @@ function DealerFormModal({ brands, dealer, onClose, onSaved }: DealerFormModalPr
           <Input />
         </Form.Item>
         <Space wrap style={{ width: '100%' }} size="middle">
-          <Form.Item name="city" label="City / town">
+          <Form.Item name="city" label="City / Town">
             <Input style={{ width: 180 }} />
           </Form.Item>
           <Form.Item name="mobile" label="Mobile">
@@ -166,7 +166,7 @@ function DealerFormModal({ brands, dealer, onClose, onSaved }: DealerFormModalPr
           <Form.Item name="gst_no" label="GST no.">
             <Input style={{ width: 180 }} />
           </Form.Item>
-          <Form.Item name="dealer_code" label="Dealer code">
+          <Form.Item name="dealer_code" label="Dealer Code">
             <Input style={{ width: 140 }} />
           </Form.Item>
         </Space>
@@ -184,7 +184,7 @@ function DealerFormModal({ brands, dealer, onClose, onSaved }: DealerFormModalPr
               <Select
                 style={{ width: 130 }}
                 allowClear
-                placeholder="Not carried"
+                placeholder="Not Carried"
                 options={BUSINESS_TYPES.map((t) => ({ label: t, value: t }))}
               />
             </Form.Item>
@@ -205,7 +205,7 @@ function ImportResultModal({
   return (
     <Modal
       open={result !== null}
-      title="Dealer list imported"
+      title="Dealer List Imported"
       onOk={onClose}
       onCancel={onClose}
       footer={null}
@@ -298,7 +298,7 @@ export function DealersTab() {
       load()
     } catch (err) {
       const detail = isAxiosError(err) ? err.response?.data?.detail : undefined
-      Modal.error({ title: 'Could not import the dealer list', content: detail ?? String(err) })
+      Modal.error({ title: 'Could Not Import the Dealer List', content: detail ?? String(err) })
     } finally {
       setImporting(false)
     }
@@ -330,7 +330,7 @@ export function DealersTab() {
         <Select
           style={{ width: 150 }}
           allowClear
-          placeholder="Business type"
+          placeholder="Business Type"
           value={businessType}
           onChange={(v) => {
             setBusinessType(v)
@@ -386,12 +386,12 @@ export function DealersTab() {
               </Space>
             ),
           },
-          { title: 'City / town', dataIndex: 'city', render: (v) => v ?? '—' },
+          { title: 'City / Town', dataIndex: 'city', render: (v) => v ?? '—' },
           { title: 'Mobile', dataIndex: 'mobile', render: (v) => v ?? '—' },
           { title: 'GST no.', dataIndex: 'gst_no', render: (v) => v ?? '—' },
           { title: 'Code', dataIndex: 'dealer_code', render: (v) => v ?? '—' },
           {
-            title: 'Business type',
+            title: 'Business Type',
             dataIndex: 'brand_types',
             render: (types: Dealer['brand_types']) =>
               types.length === 0
@@ -462,7 +462,7 @@ export function DealersTab() {
                     dataSource={unlisted}
                     pagination={{ pageSize: 10, hideOnSinglePage: true }}
                     columns={[
-                      { title: 'Retailer (as billed)', dataIndex: 'party_name' },
+                      { title: 'Retailer (as Billed)', dataIndex: 'party_name' },
                       { title: 'City', dataIndex: 'city', render: (v) => v ?? '—' },
                       {
                         title: 'Brands',
@@ -470,7 +470,7 @@ export function DealersTab() {
                         render: (codes: string[]) => codes.map(brandName).join(', '),
                       },
                       {
-                        title: 'Units sold',
+                        title: 'Units Sold',
                         dataIndex: 'quantity',
                         align: 'right',
                         render: (v: number) => formatNumber(Number(v)),

@@ -84,7 +84,7 @@ export function StoresFilterBar({
     <Space wrap size="small" style={{ padding: '12px 16px', width: '100%' }}>
       <Select
         style={{ width: 180 }}
-        placeholder="Brand (all brands)"
+        placeholder="Brand (All Brands)"
         allowClear
         loading={brandsLoading}
         value={brand}
@@ -118,7 +118,7 @@ export function StoresFilterBar({
       />
       <Select
         style={{ width: 140 }}
-        placeholder="Discount range"
+        placeholder="Discount Range"
         allowClear
         value={filters.discount_range}
         onChange={(v) => onFilterChange('discount_range', v)}

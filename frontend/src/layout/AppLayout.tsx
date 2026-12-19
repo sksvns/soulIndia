@@ -106,7 +106,7 @@ export function AppLayout() {
               >
                 <Dropdown
                   menu={{
-                    items: [{ key: 'logout', icon: <LogoutOutlined />, label: 'Log out' }],
+                    items: [{ key: 'logout', icon: <LogoutOutlined />, label: 'Log Out' }],
                     onClick: handleLogout,
                   }}
                 >

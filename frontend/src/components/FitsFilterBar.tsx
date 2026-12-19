@@ -72,7 +72,7 @@ export function FitsFilterBar({
     <Space wrap size="small" style={{ padding: '12px 16px', width: '100%' }}>
       <Select
         style={{ width: 180 }}
-        placeholder="Brand (all brands)"
+        placeholder="Brand (All Brands)"
         allowClear
         loading={brandsLoading}
         value={brand}
@@ -109,7 +109,7 @@ export function FitsFilterBar({
       />
       <Select
         style={{ width: 160 }}
-        placeholder="Category (all)"
+        placeholder="Category (All)"
         allowClear
         loading={optionsLoading}
         value={filters.category}
@@ -118,7 +118,7 @@ export function FitsFilterBar({
       />
       <Select
         style={{ width: 150 }}
-        placeholder="Gender (all)"
+        placeholder="Gender (All)"
         allowClear
         loading={optionsLoading}
         value={filters.gender}

@@ -16,9 +16,9 @@ import type { DeletePreview, MonthWithData, RegisterDeleteType, UploadConfig } f
 type DeleteKind = 'tertiary_sales' | RegisterDeleteType | 'order'
 
 const DELETE_KINDS: { label: string; value: DeleteKind }[] = [
-  { label: 'Tertiary sales', value: 'tertiary_sales' },
-  { label: 'Primary purchase', value: 'primary_purchase' },
-  { label: 'Secondary sales', value: 'secondary_sales' },
+  { label: 'Tertiary Sales', value: 'tertiary_sales' },
+  { label: 'Primary Purchase', value: 'primary_purchase' },
+  { label: 'Secondary Sales', value: 'secondary_sales' },
   { label: 'Orders', value: 'order' },
 ]
 
@@ -120,9 +120,9 @@ export function DeleteDataPage() {
     const target = { brandCode, productLine, financialYear, months: selectedMonths }
 
     Modal.confirm({
-      title: 'Permanently delete this data?',
+      title: 'Permanently Delete This Data?',
       icon: <ExclamationCircleFilled style={{ color: '#ff4d4f' }} />,
-      okText: 'Delete permanently',
+      okText: 'Delete Permanently',
       okButtonProps: { danger: true },
       cancelText: 'Cancel',
       width: 480,
@@ -201,7 +201,7 @@ export function DeleteDataPage() {
               <div data-testid="product-line-select">
                 <Select
                   style={{ width: 200 }}
-                  placeholder="Product line"
+                  placeholder="Product Line"
                   value={productLine}
                   onChange={(v) => {
                     setProductLine(v)
@@ -214,7 +214,7 @@ export function DeleteDataPage() {
               <div data-testid="financial-year-select">
                 <Select
                   style={{ width: 160 }}
-                  placeholder="Financial year"
+                  placeholder="Financial Year"
                   value={financialYear}
                   onChange={setFinancialYear}
                   disabled={!productLine}
@@ -252,17 +252,17 @@ export function DeleteDataPage() {
             {previewError && <Alert type="error" title={previewError} showIcon />}
 
             {preview && (
-              <Card size="small" title="What this will delete" loading={previewLoading}>
+              <Card size="small" title="What This Will Delete" loading={previewLoading}>
                 <Descriptions column={1} size="small">
                   <Descriptions.Item label="Months">{selectedMonthNames.join(', ')}</Descriptions.Item>
                   <Descriptions.Item label="Rows">
                     {preview.row_count.toLocaleString()}
                   </Descriptions.Item>
                   <Descriptions.Item label="Stores">{preview.store_count}</Descriptions.Item>
-                  <Descriptions.Item label="Total net value">
+                  <Descriptions.Item label="Total Net Value">
                     {preview.total_net_value !== null ? formatINR(preview.total_net_value) : '--'}
                   </Descriptions.Item>
-                  <Descriptions.Item label="Date range">
+                  <Descriptions.Item label="Date Range">
                     {preview.min_date && preview.max_date
                       ? `${preview.min_date} to ${preview.max_date}`
                       : '--'}

@@ -188,7 +188,7 @@ const PURCHASE_CHARTS = {
   labels: {
     values: moneyCards(PURCHASE_CARDS),
     quantity: 'Quantity Purchased',
-    returned: 'Returned to supplier',
+    returned: 'Returned to Supplier',
     rankingTitle: 'By Category',
     rankingColumn: 'Category',
   },
@@ -199,7 +199,7 @@ const SALES_CHARTS = {
   labels: {
     values: moneyCards(SALES_CARDS),
     quantity: 'Quantity Sold',
-    returned: 'Returned by retailers',
+    returned: 'Returned by Retailers',
     rankingTitle: 'By Retailer',
     rankingColumn: 'Retailer',
   },
@@ -215,7 +215,7 @@ export function PurchaseSection({ withCharts = false }: SectionProps) {
       cards={PURCHASE_CARDS}
       fetchSummary={fetchPurchaseSummary}
       fetchOptions={fetchPurchaseFilterOptions}
-      returnsLabel="Returned to supplier"
+      returnsLabel="Returned to Supplier"
       errorMessage="Could not load purchases for this selection."
       charts={withCharts ? PURCHASE_CHARTS : undefined}
     />
@@ -229,7 +229,7 @@ export function SalesSection({ withCharts = false }: SectionProps) {
       fetchSummary={fetchSalesSummary}
       fetchOptions={fetchSalesFilterOptions}
       partyLabel="Retailer"
-      returnsLabel="Returned by retailers"
+      returnsLabel="Returned by Retailers"
       errorMessage="Could not load sales for this selection."
       charts={withCharts ? SALES_CHARTS : undefined}
     />

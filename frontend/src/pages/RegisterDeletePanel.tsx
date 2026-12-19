@@ -32,9 +32,9 @@ const errorDetail = (err: unknown, fallback: string) =>
 
 function confirmDelete(content: ReactNode, onOk: () => Promise<void>) {
   Modal.confirm({
-    title: 'Permanently delete this data?',
+    title: 'Permanently Delete This Data?',
     icon: <ExclamationCircleFilled style={{ color: '#ff4d4f' }} />,
-    okText: 'Delete permanently',
+    okText: 'Delete Permanently',
     okButtonProps: { danger: true },
     cancelText: 'Cancel',
     width: 480,
@@ -144,7 +144,7 @@ function RegisterDelete({ documentType }: { documentType: RegisterDeleteType }) 
         />
         <Select
           style={{ width: 160 }}
-          placeholder="Financial year"
+          placeholder="Financial Year"
           value={financialYear}
           onChange={setFinancialYear}
           disabled={!brandCode}
@@ -167,7 +167,7 @@ function RegisterDelete({ documentType }: { documentType: RegisterDeleteType }) 
             onChange: (keys) => setSelected(keys as number[]),
           }}
           columns={[
-            { title: 'Month (by bill date)', dataIndex: 'month_name' },
+            { title: 'Month (by Bill Date)', dataIndex: 'month_name' },
             {
               title: 'Lines',
               dataIndex: 'row_count',
@@ -175,7 +175,7 @@ function RegisterDelete({ documentType }: { documentType: RegisterDeleteType }) 
               render: (v: number) => formatNumber(v),
             },
             {
-              title: 'Quantity (net of returns)',
+              title: 'Quantity (Net of Returns)',
               dataIndex: 'quantity',
               align: 'right',
               render: (v: number) => formatNumber(v),
@@ -185,7 +185,7 @@ function RegisterDelete({ documentType }: { documentType: RegisterDeleteType }) 
       )}
 
       {preview && (
-        <Card size="small" title="What this will delete">
+        <Card size="small" title="What This Will Delete">
           <Descriptions column={1} size="small">
             <Descriptions.Item label="Months">{monthNames.join(', ')}</Descriptions.Item>
             <Descriptions.Item label="Lines">{formatNumber(preview.row_count)}</Descriptions.Item>
@@ -195,10 +195,10 @@ function RegisterDelete({ documentType }: { documentType: RegisterDeleteType }) 
             >
               {formatNumber(preview.party_count)}
             </Descriptions.Item>
-            <Descriptions.Item label="Net value">
+            <Descriptions.Item label="Net Value">
               {preview.total_net_value !== null ? formatINR(Number(preview.total_net_value)) : '--'}
             </Descriptions.Item>
-            <Descriptions.Item label="Bill dates">
+            <Descriptions.Item label="Bill Dates">
               {preview.min_date && preview.max_date
                 ? `${preview.min_date} to ${preview.max_date}`
                 : '--'}
@@ -309,10 +309,10 @@ function OrderDelete() {
       {error && <Alert type="error" title={error} showIcon />}
 
       {preview && (
-        <Card size="small" title="What this will delete">
+        <Card size="small" title="What This Will Delete">
           <Descriptions column={1} size="small">
             <Descriptions.Item label="Season">{preview.season}</Descriptions.Item>
-            <Descriptions.Item label="Order lines">
+            <Descriptions.Item label="Order Lines">
               {formatNumber(preview.row_count)}
             </Descriptions.Item>
             <Descriptions.Item label="Units">
@@ -321,7 +321,7 @@ function OrderDelete() {
             <Descriptions.Item label="Retailers">
               {formatNumber(preview.party_count)}
             </Descriptions.Item>
-            <Descriptions.Item label="MRP value">
+            <Descriptions.Item label="MRP Value">
               {preview.total_mrp_value !== null ? formatINR(Number(preview.total_mrp_value)) : '--'}
             </Descriptions.Item>
           </Descriptions>
