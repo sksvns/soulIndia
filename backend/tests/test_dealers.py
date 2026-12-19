@@ -240,6 +240,35 @@ def test_add_search_and_edit(brands, api):
 
 
 @pytest.mark.django_db
+def test_a_duplicate_dealer_can_be_deleted_with_its_brand_types(brands, api):
+    """The client's way to remove duplicates (20 Dec)."""
+    import_dealers(_workbook())
+    duplicate = Dealer.objects.get(name="AALIYA GARMENTS -JAMUI")
+
+    response = api.delete(f"/api/masterdata/dealers/{duplicate.dealer_id}/")
+
+    assert response.status_code == 204
+    assert not Dealer.objects.filter(pk=duplicate.pk).exists()
+    assert not DealerBrand.objects.filter(dealer_id=duplicate.pk).exists()
+    assert Dealer.objects.count() == 2
+
+
+@pytest.mark.django_db
+def test_deleting_a_dealer_that_is_gone_is_a_404(brands, api):
+    assert api.delete("/api/masterdata/dealers/999999/").status_code == 404
+
+
+@pytest.mark.django_db
+def test_a_deleted_dealers_retailer_reads_as_unlisted(sales_with_dealers):
+    killer, junior = sales_with_dealers
+    Dealer.objects.get(name="SHANKER REDYMADE STORE -SIT").delete()
+
+    options = register_filter_options("secondary", [killer.brand_id, junior.brand_id])
+
+    assert options["business_types"] == ["UNLISTED"]
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize(
     "payload",
     [
