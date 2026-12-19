@@ -3,14 +3,17 @@ import {
   Alert,
   Button,
   Card,
+  Col,
   DatePicker,
   Form,
   InputNumber,
   Modal,
+  Row,
   Select,
   Space,
   Switch,
   Table,
+  Typography,
 } from 'antd'
 import { ExclamationCircleFilled } from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
@@ -249,72 +252,96 @@ export function GrossEarningRatesTab() {
       />
 
       <Card size="small" title={editingRateId ? 'Edit period' : 'Add a new period'}>
-        <Form layout="inline">
-          <Form.Item label="Brand">
-            <Select
-              style={{ width: 160 }}
-              placeholder="Brand"
-              loading={brandsLoading}
-              value={formBrandCode}
-              onChange={setFormBrandCode}
-              // Editing targets the row's own brand; moving a period to a
-              // different brand is a delete-and-recreate, not an edit, so
-              // the picker is locked while editing.
-              disabled={editingRateId !== null}
-              options={brands.map((b) => ({ label: b.brand_name, value: b.brand_code }))}
-            />
-          </Form.Item>
-          <Form.Item label="Start date">
-            <DatePicker value={startDate} onChange={setStartDate} format={DATE_FORMAT} />
-          </Form.Item>
-          <Form.Item label="End date">
-            <DatePicker
-              value={endDate}
-              onChange={setEndDate}
-              format={DATE_FORMAT}
-              disabled={openEnded}
-            />
-          </Form.Item>
-          <Form.Item label="Open-ended">
-            <Switch
-              checked={openEnded}
-              onChange={(checked) => {
-                setOpenEnded(checked)
-                if (checked) setEndDate(null)
-              }}
-            />
-          </Form.Item>
-          <Form.Item label="Percentage">
-            <InputNumber
-              value={percentage}
-              onChange={setPercentage}
-              min={0}
-              max={100}
-              step={0.5}
-              suffix="%"
-            />
-          </Form.Item>
-          <Form.Item label="Applied on">
-            <Select
-              style={{ width: 130 }}
-              value={basis}
-              onChange={setBasis}
-              options={BASIS_OPTIONS}
-            />
-          </Form.Item>
-          <Form.Item>
-            <Space>
-              <Button
-                type="primary"
-                loading={saving}
-                disabled={!canSubmit}
-                onClick={handleSubmit}
-              >
-                {editingRateId ? 'Save changes' : 'Add period'}
-              </Button>
-              {editingRateId && <Button onClick={resetForm}>Cancel</Button>}
-            </Space>
-          </Form.Item>
+        {/* Two rows on a three-column grid, labels above: what the rate is,
+            then when it applies. Stacks to one column on a narrow screen. */}
+        <Form layout="vertical">
+          <Row gutter={16}>
+            <Col xs={24} md={8}>
+              <Form.Item label="Brand">
+                <Select
+                  style={{ width: '100%' }}
+                  placeholder="Brand"
+                  loading={brandsLoading}
+                  value={formBrandCode}
+                  onChange={setFormBrandCode}
+                  // Editing targets the row's own brand; moving a period to a
+                  // different brand is a delete-and-recreate, not an edit, so
+                  // the picker is locked while editing.
+                  disabled={editingRateId !== null}
+                  options={brands.map((b) => ({ label: b.brand_name, value: b.brand_code }))}
+                />
+              </Form.Item>
+            </Col>
+            <Col xs={12} md={8}>
+              <Form.Item label="Percentage">
+                <InputNumber
+                  style={{ width: '100%' }}
+                  value={percentage}
+                  onChange={setPercentage}
+                  min={0}
+                  max={100}
+                  step={0.5}
+                  suffix="%"
+                />
+              </Form.Item>
+            </Col>
+            <Col xs={12} md={8}>
+              <Form.Item label="Applied on">
+                <Select
+                  style={{ width: '100%' }}
+                  value={basis}
+                  onChange={setBasis}
+                  options={BASIS_OPTIONS}
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={16}>
+            <Col xs={12} md={8}>
+              <Form.Item label="Start date">
+                <DatePicker
+                  style={{ width: '100%' }}
+                  value={startDate}
+                  onChange={setStartDate}
+                  format={DATE_FORMAT}
+                />
+              </Form.Item>
+            </Col>
+            <Col xs={12} md={8}>
+              <Form.Item label="End date">
+                <DatePicker
+                  style={{ width: '100%' }}
+                  value={endDate}
+                  onChange={setEndDate}
+                  format={DATE_FORMAT}
+                  disabled={openEnded}
+                  placeholder={openEnded ? 'Open-ended' : 'Select date'}
+                />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={8}>
+              <Form.Item label="Open-ended">
+                <Space>
+                  <Switch
+                    checked={openEnded}
+                    onChange={(checked) => {
+                      setOpenEnded(checked)
+                      if (checked) setEndDate(null)
+                    }}
+                  />
+                  <Typography.Text type="secondary">
+                    {openEnded ? 'In effect until replaced' : 'Ends on the end date'}
+                  </Typography.Text>
+                </Space>
+              </Form.Item>
+            </Col>
+          </Row>
+          <Space>
+            <Button type="primary" loading={saving} disabled={!canSubmit} onClick={handleSubmit}>
+              {editingRateId ? 'Save changes' : 'Add period'}
+            </Button>
+            {editingRateId && <Button onClick={resetForm}>Cancel</Button>}
+          </Space>
         </Form>
       </Card>
     </Space>
