@@ -4,6 +4,10 @@ import type {
   DeleteResult,
   DocumentType,
   MonthWithData,
+  OrderDeletePreview,
+  OrderSeasonWithData,
+  RegisterDeletePreview,
+  RegisterDeleteType,
   UploadBatch,
 } from '../types'
 
@@ -86,6 +90,79 @@ export async function deleteData(target: DeleteTarget): Promise<DeleteResult> {
     product_line: target.productLine,
     financial_year: target.financialYear,
     months: target.months.join(','),
+  })
+  return data
+}
+
+// Delete Data for purchase / sales registers: brand + financial year +
+// months of bill date, no product line.
+export async function fetchRegisterMonths(
+  documentType: RegisterDeleteType,
+  brandCode: string,
+  financialYear: string,
+): Promise<MonthWithData[]> {
+  const { data } = await apiClient.get<{ months: MonthWithData[] }>('/ingestion/delete-months/', {
+    params: { document_type: documentType, brand_code: brandCode, financial_year: financialYear },
+  })
+  return data.months
+}
+
+export async function fetchRegisterDeletePreview(
+  documentType: RegisterDeleteType,
+  brandCode: string,
+  financialYear: string,
+  months: number[],
+): Promise<RegisterDeletePreview> {
+  const { data } = await apiClient.get<RegisterDeletePreview>('/ingestion/delete-preview/', {
+    params: {
+      document_type: documentType,
+      brand_code: brandCode,
+      financial_year: financialYear,
+      months: months.join(','),
+    },
+  })
+  return data
+}
+
+export async function deleteRegisters(
+  documentType: RegisterDeleteType,
+  brandCode: string,
+  financialYear: string,
+  months: number[],
+): Promise<DeleteResult> {
+  const { data } = await apiClient.post<DeleteResult>('/ingestion/delete/', {
+    document_type: documentType,
+    brand_code: brandCode,
+    financial_year: financialYear,
+    months: months.join(','),
+  })
+  return data
+}
+
+// Delete Data for order sheets: brand + season.
+export async function fetchOrderSeasons(brandCode: string): Promise<OrderSeasonWithData[]> {
+  const { data } = await apiClient.get<{ seasons: OrderSeasonWithData[] }>(
+    '/ingestion/delete-months/',
+    { params: { document_type: 'order', brand_code: brandCode } },
+  )
+  return data.seasons
+}
+
+export async function fetchOrderDeletePreview(
+  brandCode: string,
+  season: string,
+): Promise<OrderDeletePreview> {
+  const { data } = await apiClient.get<OrderDeletePreview>('/ingestion/delete-preview/', {
+    params: { document_type: 'order', brand_code: brandCode, season },
+  })
+  return data
+}
+
+export async function deleteOrders(brandCode: string, season: string): Promise<DeleteResult> {
+  const { data } = await apiClient.post<DeleteResult>('/ingestion/delete/', {
+    document_type: 'order',
+    brand_code: brandCode,
+    season,
   })
   return data
 }

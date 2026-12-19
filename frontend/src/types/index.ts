@@ -722,3 +722,30 @@ export interface VarianceFilters {
   date_from?: string
   date_to?: string
 }
+
+// Delete Data for registers and order sheets. Registers delete by brand +
+// financial year + months of bill date; orders by brand + season.
+export type RegisterDeleteType = 'primary_purchase' | 'secondary_sales'
+
+export interface RegisterDeletePreview {
+  row_count: number
+  bill_count: number
+  party_count: number
+  total_net_value: number | null
+  min_date: string | null
+  max_date: string | null
+}
+
+export interface OrderSeasonWithData {
+  season: string
+  row_count: number
+  quantity: number
+}
+
+export interface OrderDeletePreview {
+  season: string
+  row_count: number
+  party_count: number
+  quantity: number | null
+  total_mrp_value: number | null
+}

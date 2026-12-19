@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Card, Descriptions, Modal, Select, Space, Table } from 'antd'
+import { Alert, Button, Card, Descriptions, Modal, Segmented, Select, Space, Table } from 'antd'
 import { DeleteOutlined, ExclamationCircleFilled } from '@ant-design/icons'
 import { isAxiosError } from 'axios'
 import { fetchDashboardFilterOptions } from '../api/analytics'
@@ -8,7 +8,19 @@ import { fetchUploadConfigs } from '../api/masterdata'
 import { useAuth } from '../auth/AuthContext'
 import { useOperations } from '../operations/OperationsContext'
 import { formatINR, formatNumber } from '../utils/format'
-import type { DeletePreview, MonthWithData, UploadConfig } from '../types'
+import { RegisterDeletePanel } from './RegisterDeletePanel'
+import type { DeletePreview, MonthWithData, RegisterDeleteType, UploadConfig } from '../types'
+
+// What Delete Data can remove. Sell-through keeps its original flow;
+// purchases, secondary sales and orders have their own (RegisterDeletePanel).
+type DeleteKind = 'tertiary_sales' | RegisterDeleteType | 'order'
+
+const DELETE_KINDS: { label: string; value: DeleteKind }[] = [
+  { label: 'Tertiary sales', value: 'tertiary_sales' },
+  { label: 'Primary purchase', value: 'primary_purchase' },
+  { label: 'Secondary sales', value: 'secondary_sales' },
+  { label: 'Orders', value: 'order' },
+]
 
 export function DeleteDataPage() {
   const { hasPermission } = useAuth()
@@ -17,6 +29,7 @@ export function DeleteDataPage() {
   // success/error toast still fires even if the user has already navigated
   // to a different page by the time it resolves.
   const { deleting, startDelete } = useOperations()
+  const [kind, setKind] = useState<DeleteKind>('tertiary_sales')
   const [configs, setConfigs] = useState<UploadConfig[]>([])
   const [brandCode, setBrandCode] = useState<string | undefined>(undefined)
   const [productLine, setProductLine] = useState<string | undefined>(undefined)
@@ -156,114 +169,125 @@ export function DeleteDataPage() {
   return (
     <Card title="Delete Data">
       <Space orientation="vertical" size="large" style={{ width: '100%' }}>
-        <Alert
-          type="warning"
-          showIcon
-          title="This permanently removes sales data from every store for the selected brand, product line, financial year and month(s). There is no undo."
+        <Segmented<DeleteKind>
+          options={DELETE_KINDS}
+          value={kind}
+          onChange={setKind}
         />
-
-        <Space wrap>
-          <div data-testid="brand-select">
-            <Select
-              style={{ width: 200 }}
-              placeholder="Brand"
-              value={brandCode}
-              onChange={(v) => {
-                setBrandCode(v)
-                setProductLine(undefined)
-                setFinancialYear(undefined)
-              }}
-              options={brandOptions}
+        {kind !== 'tertiary_sales' ? (
+          <RegisterDeletePanel kind={kind} />
+        ) : (
+          <>
+            <Alert
+              type="warning"
+              showIcon
+              title="This permanently removes sales data from every store for the selected brand, product line, financial year and month(s). There is no undo."
             />
-          </div>
-          <div data-testid="product-line-select">
-            <Select
-              style={{ width: 200 }}
-              placeholder="Product line"
-              value={productLine}
-              onChange={(v) => {
-                setProductLine(v)
-                setFinancialYear(undefined)
-              }}
-              disabled={!brandCode}
-              options={productLineOptions}
-            />
-          </div>
-          <div data-testid="financial-year-select">
-            <Select
-              style={{ width: 160 }}
-              placeholder="Financial year"
-              value={financialYear}
-              onChange={setFinancialYear}
-              disabled={!productLine}
-              options={financialYearOptions.map((fy) => ({ label: fy, value: fy }))}
-            />
-          </div>
-        </Space>
 
-        {monthsError && <Alert type="error" title={monthsError} showIcon />}
+            <Space wrap>
+              <div data-testid="brand-select">
+                <Select
+                  style={{ width: 200 }}
+                  placeholder="Brand"
+                  value={brandCode}
+                  onChange={(v) => {
+                    setBrandCode(v)
+                    setProductLine(undefined)
+                    setFinancialYear(undefined)
+                  }}
+                  options={brandOptions}
+                />
+              </div>
+              <div data-testid="product-line-select">
+                <Select
+                  style={{ width: 200 }}
+                  placeholder="Product line"
+                  value={productLine}
+                  onChange={(v) => {
+                    setProductLine(v)
+                    setFinancialYear(undefined)
+                  }}
+                  disabled={!brandCode}
+                  options={productLineOptions}
+                />
+              </div>
+              <div data-testid="financial-year-select">
+                <Select
+                  style={{ width: 160 }}
+                  placeholder="Financial year"
+                  value={financialYear}
+                  onChange={setFinancialYear}
+                  disabled={!productLine}
+                  options={financialYearOptions.map((fy) => ({ label: fy, value: fy }))}
+                />
+              </div>
+            </Space>
 
-        {financialYear && !monthsError && (
-          <Table<MonthWithData>
-            size="small"
-            loading={monthsLoading}
-            dataSource={months}
-            rowKey="month_no"
-            pagination={false}
-            locale={{ emptyText: 'No data for this brand/product line/year.' }}
-            rowSelection={{
-              selectedRowKeys: selectedMonths,
-              onChange: (keys) => setSelectedMonths(keys as number[]),
-            }}
-            columns={[
-              { title: 'Month', dataIndex: 'month_name' },
-              {
-                title: 'Quantity',
-                dataIndex: 'quantity',
-                align: 'right',
-                render: (v: number) => formatNumber(v),
-              },
-            ]}
-          />
+            {monthsError && <Alert type="error" title={monthsError} showIcon />}
+
+            {financialYear && !monthsError && (
+              <Table<MonthWithData>
+                size="small"
+                loading={monthsLoading}
+                dataSource={months}
+                rowKey="month_no"
+                pagination={false}
+                locale={{ emptyText: 'No data for this brand/product line/year.' }}
+                rowSelection={{
+                  selectedRowKeys: selectedMonths,
+                  onChange: (keys) => setSelectedMonths(keys as number[]),
+                }}
+                columns={[
+                  { title: 'Month', dataIndex: 'month_name' },
+                  {
+                    title: 'Quantity',
+                    dataIndex: 'quantity',
+                    align: 'right',
+                    render: (v: number) => formatNumber(v),
+                  },
+                ]}
+              />
+            )}
+
+            {previewError && <Alert type="error" title={previewError} showIcon />}
+
+            {preview && (
+              <Card size="small" title="What this will delete" loading={previewLoading}>
+                <Descriptions column={1} size="small">
+                  <Descriptions.Item label="Months">{selectedMonthNames.join(', ')}</Descriptions.Item>
+                  <Descriptions.Item label="Rows">
+                    {preview.row_count.toLocaleString()}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Stores">{preview.store_count}</Descriptions.Item>
+                  <Descriptions.Item label="Total net value">
+                    {preview.total_net_value !== null ? formatINR(preview.total_net_value) : '--'}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Date range">
+                    {preview.min_date && preview.max_date
+                      ? `${preview.min_date} to ${preview.max_date}`
+                      : '--'}
+                  </Descriptions.Item>
+                </Descriptions>
+              </Card>
+            )}
+
+            <Space>
+              <Button
+                danger
+                type="primary"
+                icon={<DeleteOutlined />}
+                disabled={selectedMonths.length === 0 || !preview || preview.row_count === 0}
+                loading={deleting}
+                onClick={handleDeleteClick}
+              >
+                Delete
+              </Button>
+              {selectedMonths.length > 0 && (
+                <Button onClick={() => setSelectedMonths([])}>Cancel</Button>
+              )}
+            </Space>
+          </>
         )}
-
-        {previewError && <Alert type="error" title={previewError} showIcon />}
-
-        {preview && (
-          <Card size="small" title="What this will delete" loading={previewLoading}>
-            <Descriptions column={1} size="small">
-              <Descriptions.Item label="Months">{selectedMonthNames.join(', ')}</Descriptions.Item>
-              <Descriptions.Item label="Rows">
-                {preview.row_count.toLocaleString()}
-              </Descriptions.Item>
-              <Descriptions.Item label="Stores">{preview.store_count}</Descriptions.Item>
-              <Descriptions.Item label="Total net value">
-                {preview.total_net_value !== null ? formatINR(preview.total_net_value) : '--'}
-              </Descriptions.Item>
-              <Descriptions.Item label="Date range">
-                {preview.min_date && preview.max_date
-                  ? `${preview.min_date} to ${preview.max_date}`
-                  : '--'}
-              </Descriptions.Item>
-            </Descriptions>
-          </Card>
-        )}
-
-        <Space>
-          <Button
-            danger
-            type="primary"
-            icon={<DeleteOutlined />}
-            disabled={selectedMonths.length === 0 || !preview || preview.row_count === 0}
-            loading={deleting}
-            onClick={handleDeleteClick}
-          >
-            Delete
-          </Button>
-          {selectedMonths.length > 0 && (
-            <Button onClick={() => setSelectedMonths([])}>Cancel</Button>
-          )}
-        </Space>
       </Space>
     </Card>
   )
