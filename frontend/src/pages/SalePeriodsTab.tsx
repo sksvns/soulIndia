@@ -91,7 +91,7 @@ export function SalePeriodsTab() {
 
   const handleDelete = (period: SalePeriod) => {
     Modal.confirm({
-      title: 'Delete this sale period?',
+      title: 'Delete This Sale Period?',
       icon: <ExclamationCircleFilled style={{ color: '#ff4d4f' }} />,
       okText: 'Delete',
       okButtonProps: { danger: true },
@@ -145,7 +145,7 @@ export function SalePeriodsTab() {
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <Select
         style={{ width: 220 }}
-        placeholder="All brands"
+        placeholder="All Brands"
         allowClear
         loading={brandsLoading}
         value={filterBrand}
@@ -167,9 +167,9 @@ export function SalePeriodsTab() {
         columns={[
           { title: 'Brand', dataIndex: 'brand_code' },
           { title: 'Season', dataIndex: 'season_label' },
-          { title: 'Sale period', dataIndex: 'sale_period' },
-          { title: 'Start date', dataIndex: 'start_date' },
-          { title: 'End date', dataIndex: 'end_date' },
+          { title: 'Sale Period', dataIndex: 'sale_period' },
+          { title: 'Start Date', dataIndex: 'start_date' },
+          { title: 'End Date', dataIndex: 'end_date' },
           {
             title: '',
             key: 'actions',
@@ -208,10 +208,10 @@ export function SalePeriodsTab() {
               </Form.Item>
             </Col>
             <Col xs={12} md={8}>
-              <Form.Item label="Sale period">
+              <Form.Item label="Sale Period">
                 <Select
                   style={{ width: '100%' }}
-                  placeholder="Sale period"
+                  placeholder="Sale Period"
                   value={salePeriod}
                   onChange={setSalePeriod}
                   options={SALE_PERIOD_OPTIONS}
@@ -244,7 +244,7 @@ export function SalePeriodsTab() {
           </Row>
           <Row gutter={16}>
             <Col xs={12} md={8}>
-              <Form.Item label="Start date">
+              <Form.Item label="Start Date">
                 <DatePicker
                   style={{ width: '100%' }}
                   value={startDate}
@@ -254,7 +254,7 @@ export function SalePeriodsTab() {
               </Form.Item>
             </Col>
             <Col xs={12} md={8}>
-              <Form.Item label="End date">
+              <Form.Item label="End Date">
                 <DatePicker
                   style={{ width: '100%' }}
                   value={endDate}

@@ -140,14 +140,14 @@ export function StoresPage() {
         title="Stores"
         extra={
           <Space>
-            <Typography.Text type="secondary">Order by</Typography.Text>
+            <Typography.Text type="secondary">Order By</Typography.Text>
             <Select
               style={{ width: 150 }}
               value={orderBy}
               onChange={setOrderBy}
               options={ORDER_BY_OPTIONS}
             />
-            <Typography.Text type="secondary">Rows per page</Typography.Text>
+            <Typography.Text type="secondary">Rows per Page</Typography.Text>
             <Select
               style={{ width: 90 }}
               value={pageSize}

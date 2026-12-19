@@ -65,7 +65,7 @@ export function FilterBar() {
       <Select
         mode="tags"
         style={{ width: 200 }}
-        placeholder="Store code(s)"
+        placeholder="Store Code(s)"
         tokenSeparators={[',']}
         value={filters.store ? filters.store.split(',') : []}
         onChange={(vals) => setFilter('store', vals.length ? vals.join(',') : undefined)}
@@ -108,7 +108,7 @@ export function FilterBar() {
       />
       <Select
         style={{ width: 140 }}
-        placeholder="Discount range"
+        placeholder="Discount Range"
         allowClear
         value={filters.discount_range}
         onChange={(v) => setFilter('discount_range', v)}

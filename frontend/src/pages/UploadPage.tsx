@@ -20,11 +20,11 @@ import { useOperations } from '../operations/OperationsContext'
 import type { DocumentType, UploadConfig, UploadStatus } from '../types'
 
 const DOCUMENT_TYPE_LABEL: Record<DocumentType, string> = {
-  tertiary_sales: 'Tertiary sales (retailer to customer)',
-  primary_purchase: 'Primary purchase (supplier to us)',
-  secondary_sales: 'Secondary sales (us to retailer)',
-  order: 'Order placed on the brand',
-  closing_stock: 'Closing stock on hand',
+  tertiary_sales: 'Tertiary Sales (Retailer to Customer)',
+  primary_purchase: 'Primary Purchase (Supplier to Us)',
+  secondary_sales: 'Secondary Sales (Us to Retailer)',
+  order: 'Order Placed on the Brand',
+  closing_stock: 'Closing Stock on Hand',
 }
 
 const STATUS_COLOR: Record<UploadStatus, string> = {
@@ -130,7 +130,7 @@ export function UploadPage() {
   }
 
   return (
-    <Card title="Upload a sales file">
+    <Card title="Upload a File">
       <Space orientation="vertical" size="large" style={{ width: '100%' }}>
         <Space wrap>
           <div data-testid="brand-select">
@@ -148,7 +148,7 @@ export function UploadPage() {
           <div data-testid="product-line-select">
             <Select
               style={{ width: 200 }}
-              placeholder="Product line"
+              placeholder="Product Line"
               value={productLine}
               onChange={(v) => {
                 setProductLine(v)
@@ -162,7 +162,7 @@ export function UploadPage() {
             <div data-testid="document-type-select">
               <Select
                 style={{ width: 280 }}
-                placeholder="What kind of file"
+                placeholder="What Kind of File"
                 value={documentType}
                 onChange={setDocumentType}
                 options={documentTypeOptions}
@@ -224,10 +224,10 @@ export function UploadPage() {
                 <Tag color={STATUS_COLOR[uploadBatch.status]}>{uploadBatch.status}</Tag>
               </Descriptions.Item>
               {uploadBatch.row_count !== null && (
-                <Descriptions.Item label="Rows loaded">{uploadBatch.row_count}</Descriptions.Item>
+                <Descriptions.Item label="Rows Loaded">{uploadBatch.row_count}</Descriptions.Item>
               )}
               {uploadBatch.error_count !== null && uploadBatch.error_count > 0 && (
-                <Descriptions.Item label="Rows rejected">
+                <Descriptions.Item label="Rows Rejected">
                   {uploadBatch.error_count}
                 </Descriptions.Item>
               )}

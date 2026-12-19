@@ -127,7 +127,7 @@ export function GrossEarningRatesTab() {
 
   const handleDelete = (period: GrossEarningRate) => {
     Modal.confirm({
-      title: 'Delete this period?',
+      title: 'Delete This Period?',
       icon: <ExclamationCircleFilled style={{ color: '#ff4d4f' }} />,
       okText: 'Delete',
       okButtonProps: { danger: true },
@@ -173,9 +173,9 @@ export function GrossEarningRatesTab() {
       }
 
       Modal.confirm({
-        title: 'This overrides existing periods',
+        title: 'This Overrides Existing Periods',
         icon: <ExclamationCircleFilled style={{ color: '#faad14' }} />,
-        okText: 'Override and save',
+        okText: 'Override and Save',
         width: 520,
         content: (
           <ul style={{ paddingLeft: 20 }}>
@@ -199,7 +199,7 @@ export function GrossEarningRatesTab() {
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <Select
         style={{ width: 220 }}
-        placeholder="All brands"
+        placeholder="All Brands"
         allowClear
         loading={brandsLoading}
         value={filterBrand}
@@ -218,9 +218,9 @@ export function GrossEarningRatesTab() {
         locale={{ emptyText: 'No periods yet -- every date uses the 5% default.' }}
         columns={[
           { title: 'Brand', dataIndex: 'brand_code' },
-          { title: 'Start date', dataIndex: 'start_date' },
+          { title: 'Start Date', dataIndex: 'start_date' },
           {
-            title: 'End date',
+            title: 'End Date',
             dataIndex: 'end_date',
             render: (v: string | null) => v ?? 'Open-ended',
           },
@@ -298,7 +298,7 @@ export function GrossEarningRatesTab() {
           </Row>
           <Row gutter={16}>
             <Col xs={12} md={8}>
-              <Form.Item label="Start date">
+              <Form.Item label="Start Date">
                 <DatePicker
                   style={{ width: '100%' }}
                   value={startDate}
@@ -308,7 +308,7 @@ export function GrossEarningRatesTab() {
               </Form.Item>
             </Col>
             <Col xs={12} md={8}>
-              <Form.Item label="End date">
+              <Form.Item label="End Date">
                 <DatePicker
                   style={{ width: '100%' }}
                   value={endDate}

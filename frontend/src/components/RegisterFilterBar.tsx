@@ -7,7 +7,7 @@ import type { RegisterFilterOptions, RegisterSectionFilters } from '../types'
 const BUSINESS_TYPE_LABEL: Record<string, string> = {
   SIS: 'SIS',
   'NON-SIS': 'Non-SIS (MBO, TOI)',
-  UNLISTED: 'Not in dealer list',
+  UNLISTED: 'Not in Dealer List',
 }
 
 const EMPTY_OPTIONS: RegisterFilterOptions = {
@@ -85,7 +85,7 @@ export function RegisterFilterBar({
       {options.business_types.length > 0 && (
         <Select
           style={{ width: 190 }}
-          placeholder="Business type"
+          placeholder="Business Type"
           allowClear
           loading={optionsLoading}
           value={filters.business_type}

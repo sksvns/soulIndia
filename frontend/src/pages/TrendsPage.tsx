@@ -154,7 +154,7 @@ export function TrendsPage() {
           {entity === 'store' && (
             <Input
               style={{ width: 140 }}
-              placeholder="Store code (optional)"
+              placeholder="Store Code (Optional)"
               value={storeCode}
               onChange={(e) => setStoreCode(e.target.value)}
               allowClear

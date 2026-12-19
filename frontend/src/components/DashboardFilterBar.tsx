@@ -121,7 +121,7 @@ export function DashboardFilterBar({
       />
       <Select
         style={{ width: 140 }}
-        placeholder="Sale period"
+        placeholder="Sale Period"
         allowClear
         loading={optionsLoading}
         // Disabled rather than hidden, so it's visible that picking a

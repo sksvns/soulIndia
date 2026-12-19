@@ -69,7 +69,7 @@ export function UniversalFilterBar() {
     <Space wrap size="small" style={{ padding: '12px 16px', width: '100%' }}>
       <Select
         style={{ width: 180 }}
-        placeholder="Brand (all brands)"
+        placeholder="Brand (All Brands)"
         allowClear
         loading={brandsLoading}
         value={scope.brand}

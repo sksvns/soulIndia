@@ -53,7 +53,7 @@ export function L2LFilterBar({
       <Space wrap size="small">
         <Select
           style={{ width: 200 }}
-          placeholder="Brand (all brands)"
+          placeholder="Brand (All Brands)"
           allowClear
           loading={brandsLoading}
           value={brand}
@@ -62,7 +62,7 @@ export function L2LFilterBar({
         />
         <Select
           style={{ width: 280 }}
-          placeholder="Retailer (all retailers)"
+          placeholder="Retailer (All Retailers)"
           allowClear
           showSearch
           optionFilterProp="label"
@@ -73,7 +73,7 @@ export function L2LFilterBar({
         />
         <Select
           style={{ width: 180 }}
-          placeholder="Category (all)"
+          placeholder="Category (All)"
           allowClear
           showSearch
           optionFilterProp="label"
@@ -84,7 +84,7 @@ export function L2LFilterBar({
         />
         <Select
           style={{ width: 220 }}
-          placeholder="Fit (all)"
+          placeholder="Fit (All)"
           allowClear
           showSearch
           optionFilterProp="label"
@@ -95,7 +95,7 @@ export function L2LFilterBar({
         />
       </Space>
       <Space wrap size="small">
-        <Typography.Text type="secondary">Financial years</Typography.Text>
+        <Typography.Text type="secondary">Financial Years</Typography.Text>
         <Checkbox.Group
           value={selectedYears}
           onChange={(values) => onSelectedYearsChange(values as string[])}

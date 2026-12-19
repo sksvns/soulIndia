@@ -330,7 +330,7 @@ export function L2LPage() {
         optionsLoading={optionsLoading}
       />
       <Card
-        title="Like-for-like by month"
+        title="Like-for-Like by Month"
         extra={
           <Space wrap>
             <Typography.Text type="secondary">Metric</Typography.Text>
@@ -342,7 +342,7 @@ export function L2LPage() {
             />
             {TREND_LINE_ENABLED && (
               <>
-                <Typography.Text type="secondary">Trend line</Typography.Text>
+                <Typography.Text type="secondary">Trend Line</Typography.Text>
                 <Switch checked={showTrend} onChange={setShowTrend} />
               </>
             )}
@@ -392,7 +392,7 @@ export function L2LPage() {
             dataSource={monthDetailRows(chart, metric, openMonth)}
             columns={[
               {
-                title: 'Financial year',
+                title: 'Financial Year',
                 dataIndex: 'financialYear',
                 render: (_, row) => (
                   <Space size={8}>

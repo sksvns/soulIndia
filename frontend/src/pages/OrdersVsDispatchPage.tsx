@@ -8,7 +8,6 @@ import {
   Select,
   Space,
   Spin,
-  Statistic,
   Table,
   Tag,
   Tooltip,
@@ -18,6 +17,7 @@ import type { ColumnsType } from 'antd/es/table'
 import { DownloadOutlined } from '@ant-design/icons'
 import { fetchOrderVariance, fetchSalesFilterOptions } from '../api/analytics'
 import { CacheStatus } from '../components/CacheStatus'
+import { StatGrid } from '../components/StatGrid'
 import { UniversalFilterBar } from '../components/UniversalFilterBar'
 import { useDashboardScope } from '../filters/DashboardScopeContext'
 import { useDashboardSection } from '../hooks/useDashboardSection'
@@ -33,7 +33,7 @@ import type {
 
 const TIERS: { label: string; value: VarianceTier }[] = [
   { label: 'Brand → Soul India', value: 'primary' },
-  { label: 'Soul India → retailer', value: 'secondary' },
+  { label: 'Soul India → Retailer', value: 'secondary' },
 ]
 
 // The primary tier has no retailer: the order on the brand is every
@@ -61,8 +61,8 @@ const GROUPING_TITLE: Record<VarianceGrouping, string> = {
 
 const OUTCOMES: { label: string; value: VarianceOutcome; color: string }[] = [
   { label: 'Short', value: 'short', color: 'orange' },
-  { label: 'Nothing delivered', value: 'nothing', color: 'red' },
-  { label: 'Never ordered', value: 'not_ordered', color: 'purple' },
+  { label: 'Nothing Delivered', value: 'nothing', color: 'red' },
+  { label: 'Never Ordered', value: 'not_ordered', color: 'purple' },
   { label: 'Complete', value: 'complete', color: 'green' },
 ]
 const OUTCOME_BY_VALUE = Object.fromEntries(OUTCOMES.map((o) => [o.value, o]))
@@ -70,7 +70,7 @@ const OUTCOME_BY_VALUE = Object.fromEntries(OUTCOMES.map((o) => [o.value, o]))
 const BUSINESS_TYPES = [
   { label: 'SIS', value: 'SIS' },
   { label: 'Non-SIS (MBO, TOI)', value: 'NON-SIS' },
-  { label: 'Not in dealer list', value: 'UNLISTED' },
+  { label: 'Not in Dealer List', value: 'UNLISTED' },
 ]
 
 const n = (v: number | string | null | undefined) => Number(v ?? 0)
@@ -157,13 +157,13 @@ function columns(
     ),
     numberColumn(
       <Tooltip title="In-season units delivered with no order behind them">
-        <span>Never ordered</span>
+        <span>Never Ordered</span>
       </Tooltip>,
       'not_ordered',
     ),
     numberColumn('Returned', 'returned'),
-    pctColumn('% Returned (of ordered)', 'return_pct_of_ordered'),
-    pctColumn('% Returned (of dispatched)', 'return_pct_of_dispatched'),
+    pctColumn('% Returned (of Ordered)', 'return_pct_of_ordered'),
+    pctColumn('% Returned (of Dispatched)', 'return_pct_of_dispatched'),
   ]
 }
 
@@ -307,7 +307,7 @@ export function OrdersVsDispatchPage() {
             <Select
               style={{ width: 190 }}
               allowClear
-              placeholder="Result (all)"
+              placeholder="Result (All)"
               value={outcome}
               onChange={setOutcome}
               options={OUTCOMES.map(({ label, value }) => ({ label, value }))}
@@ -319,7 +319,7 @@ export function OrdersVsDispatchPage() {
                   allowClear
                   showSearch
                   optionFilterProp="label"
-                  placeholder="Retailer (all)"
+                  placeholder="Retailer (All)"
                   value={party}
                   onChange={setParty}
                   options={retailers.map((r) => ({ label: r, value: r }))}
@@ -327,7 +327,7 @@ export function OrdersVsDispatchPage() {
                 <Select
                   style={{ width: 190 }}
                   allowClear
-                  placeholder="Business type"
+                  placeholder="Business Type"
                   value={businessType}
                   onChange={setBusinessType}
                   options={BUSINESS_TYPES}
@@ -359,19 +359,25 @@ export function OrdersVsDispatchPage() {
                 data &&
                 total && (
                   <>
-                    <Space wrap size="large" style={{ marginBottom: 12 }}>
-                      <Statistic title="Ordered" value={formatNumber(n(total.ordered))} />
-                      <Statistic title={moved} value={formatNumber(n(total.dispatched))} />
-                      <Statistic title="% Dispatch" value={pct(total.dispatch_pct)} />
-                      <Statistic title="Short" value={formatNumber(n(total.short))} />
-                      <Statistic title="Over" value={formatNumber(n(total.over))} />
-                      <Statistic title="Never ordered" value={formatNumber(n(total.not_ordered))} />
-                      <Statistic title="Returned" value={formatNumber(n(total.returned))} />
-                      <Statistic
-                        title="% Returned (of ordered)"
-                        value={pct(total.return_pct_of_ordered)}
-                      />
-                    </Space>
+                    <StatGrid
+                      items={[
+                        { title: 'Ordered', value: formatNumber(n(total.ordered)) },
+                        { title: moved, value: formatNumber(n(total.dispatched)) },
+                        { title: '% Dispatch', value: pct(total.dispatch_pct) },
+                        {
+                          title: 'Short',
+                          value: formatNumber(n(total.short)),
+                          tone: n(total.short) > 0 ? 'warning' : undefined,
+                        },
+                        { title: 'Over', value: formatNumber(n(total.over)) },
+                        { title: 'Never Ordered', value: formatNumber(n(total.not_ordered)) },
+                        { title: 'Returned', value: formatNumber(n(total.returned)) },
+                        {
+                          title: '% Returned (of Ordered)',
+                          value: pct(total.return_pct_of_ordered),
+                        },
+                      ]}
+                    />
                     <Space wrap size="small" style={{ marginBottom: 12 }}>
                       <Typography.Text type="secondary">
                         {tier === 'primary' ? 'EANs:' : 'Retailer × EAN lines:'}
@@ -403,7 +409,7 @@ export function OrdersVsDispatchPage() {
                       {tier === 'primary'
                         ? "Orders are every retailer's order summed, including Soul India's own buffer stock, against purchases from the brand."
                         : "Each retailer's order against what it was sold; Soul India's own buffer stock is no retailer's order and is left out."}{' '}
-                      Only deliveries within the selected dates count. “Never ordered” covers this
+                      Only deliveries within the selected dates count. “Never Ordered” covers this
                       season's and fashion-basic products only, so another season's stock is not
                       reported as unordered.
                     </Typography.Paragraph>
