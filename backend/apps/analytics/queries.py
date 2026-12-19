@@ -366,10 +366,11 @@ def gross_earning(
     sub_category/store selection narrows this the same way it narrows
     every other Dashboard tile.
 
-    Computed on MRP value, not net sales (client, 25 Nov 2026: "based on
-    setup it should be 5.5% of MRP value ... just change it to MRP"). It
-    was originally built on net sales, which understated the tile by the
-    whole discount -- roughly a quarter at the client's typical discount.
+    Applied to whichever value the period's basis names (client, 20 Dec):
+    MRP value, or net sales. MRP is the default, for periods and for days no
+    period covers -- the client asked for MRP on 25 Nov ("just change it to
+    MRP"), and the tile ran on net sales before that, understating it by the
+    whole discount.
     """
     filters = filters or {}
     where_sql, where_params = build_where("fact_sales", filters)
@@ -383,7 +384,8 @@ def gross_earning(
 
     sql = f"""
         WITH daily AS (
-            SELECT f.brand_id, c.date AS sale_date, SUM(f.mrp_value) AS mrp_value
+            SELECT f.brand_id, c.date AS sale_date,
+                   SUM(f.mrp_value) AS mrp_value, SUM(f.net_value) AS net_value
             FROM fact_sales f
             JOIN dim_calendar c ON c.date_id = f.date_id
             JOIN dim_product p ON p.product_id = f.product_id
@@ -394,11 +396,13 @@ def gross_earning(
               {extra_where}
             GROUP BY f.brand_id, c.date
         )
-        SELECT COALESCE(SUM(daily.mrp_value * COALESCE(rate.percentage, %(default_pct)s) / 100), 0)
-            AS gross_earning
+        SELECT COALESCE(SUM(
+                   CASE WHEN rate.basis = 'NSV' THEN daily.net_value ELSE daily.mrp_value END
+                   * COALESCE(rate.percentage, %(default_pct)s) / 100
+               ), 0) AS gross_earning
         FROM daily
         LEFT JOIN LATERAL (
-            SELECT r.percentage
+            SELECT r.percentage, r.basis
             FROM brand_gross_earning_rate r
             WHERE r.brand_id = daily.brand_id
               AND daily.sale_date >= r.start_date

@@ -15,7 +15,7 @@ from decimal import Decimal
 
 from django.db import transaction
 
-from .models import BrandGrossEarningRate
+from .models import BrandGrossEarningRate, GrossEarningBasis
 
 # A sentinel for comparison purposes only, never stored -- lets an
 # open-ended (end_date=None) period compare correctly against a bounded
@@ -46,6 +46,7 @@ def plan_period_change(
     end_date: date | None,
     percentage: Decimal,
     rate_id: int | None = None,
+    basis: str = GrossEarningBasis.MRP,
 ) -> GrossEarningRatePlan:
     """rate_id is the period being edited (excluded from overlap
     detection against itself), or None for a brand-new period."""
@@ -60,6 +61,7 @@ def plan_period_change(
             "start_date": start_date,
             "end_date": end_date,
             "percentage": percentage,
+            "basis": basis,
         }
     )
 
@@ -79,6 +81,7 @@ def plan_period_change(
                 {
                     "rate_id": period.rate_id,
                     "percentage": period.percentage,
+                    "basis": period.basis,
                     "old_start_date": period.start_date,
                     "old_end_date": period.end_date,
                     "new_start_date": period.start_date,
@@ -95,6 +98,7 @@ def plan_period_change(
                         "start_date": after_start,
                         "end_date": period.end_date,
                         "percentage": period.percentage,
+                        "basis": period.basis,
                     }
                 )
             else:
@@ -102,6 +106,7 @@ def plan_period_change(
                     {
                         "rate_id": period.rate_id,
                         "percentage": period.percentage,
+                        "basis": period.basis,
                         "old_start_date": period.start_date,
                         "old_end_date": period.end_date,
                         "new_start_date": after_start,
@@ -115,6 +120,7 @@ def plan_period_change(
                     "start_date": period.start_date,
                     "end_date": period.end_date,
                     "percentage": period.percentage,
+                    "basis": period.basis,
                 }
             )
 
@@ -128,18 +134,23 @@ def apply_period_change(
     end_date: date | None,
     percentage: Decimal,
     rate_id: int | None = None,
+    basis: str = GrossEarningBasis.MRP,
 ) -> GrossEarningRatePlan:
     """Recomputes the plan fresh (see module docstring) and applies it in
     one transaction. Returns the plan that was actually applied."""
-    plan = plan_period_change(brand, start_date, end_date, percentage, rate_id=rate_id)
+    plan = plan_period_change(brand, start_date, end_date, percentage, rate_id=rate_id, basis=basis)
 
     if plan.primary["rate_id"] is None:
         BrandGrossEarningRate.objects.create(
-            brand=brand, start_date=start_date, end_date=end_date, percentage=percentage
+            brand=brand,
+            start_date=start_date,
+            end_date=end_date,
+            percentage=percentage,
+            basis=basis,
         )
     else:
         BrandGrossEarningRate.objects.filter(rate_id=plan.primary["rate_id"]).update(
-            start_date=start_date, end_date=end_date, percentage=percentage
+            start_date=start_date, end_date=end_date, percentage=percentage, basis=basis
         )
 
     for update in plan.updates:
@@ -152,6 +163,8 @@ def apply_period_change(
             start_date=create["start_date"],
             end_date=create["end_date"],
             percentage=create["percentage"],
+            # The after-part of a split period keeps that period's basis.
+            basis=create["basis"],
         )
     for delete in plan.deletes:
         BrandGrossEarningRate.objects.filter(rate_id=delete["rate_id"]).delete()

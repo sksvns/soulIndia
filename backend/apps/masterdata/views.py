@@ -121,7 +121,12 @@ class GrossEarningRatePreviewView(APIView):
         data = serializer.validated_data
         brand = _resolve_brand(data["brand_code"])
         plan = plan_period_change(
-            brand, data["start_date"], data["end_date"], data["percentage"], rate_id=data["rate_id"]
+            brand,
+            data["start_date"],
+            data["end_date"],
+            data["percentage"],
+            rate_id=data["rate_id"],
+            basis=data["basis"],
         )
         return _plan_response(plan)
 
@@ -140,7 +145,12 @@ class GrossEarningRateChangeView(APIView):
         data = serializer.validated_data
         brand = _resolve_brand(data["brand_code"])
         plan = apply_period_change(
-            brand, data["start_date"], data["end_date"], data["percentage"], rate_id=data["rate_id"]
+            brand,
+            data["start_date"],
+            data["end_date"],
+            data["percentage"],
+            rate_id=data["rate_id"],
+            basis=data["basis"],
         )
         analytics_cache.bust(brand.brand_id)
         return _plan_response(plan)

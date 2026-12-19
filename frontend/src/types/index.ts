@@ -473,12 +473,17 @@ export interface MonthWithData {
 // A brand's gross-earning percentage for one date range (end_date null
 // means open-ended, in effect until superseded). percentage arrives as
 // a string (DRF DecimalField) -- rendered as-is, never re-rounded.
+// What a gross-earning % is applied to (client, 20 Dec): MRP value or net
+// sales -- the two values every brand's sell-through file carries.
+export type GrossEarningBasis = 'MRP' | 'NSV'
+
 export interface GrossEarningRate {
   rate_id: number
   brand_code: string
   start_date: string
   end_date: string | null
   percentage: string
+  basis: GrossEarningBasis
 }
 
 // The exact side effects submitting one period causes -- shown to the
@@ -493,17 +498,30 @@ export interface GrossEarningRatePlan {
     start_date: string
     end_date: string | null
     percentage: string
+    basis: GrossEarningBasis
   }
   updates: {
     rate_id: number
     percentage: string
+    basis: GrossEarningBasis
     old_start_date: string
     old_end_date: string | null
     new_start_date: string
     new_end_date: string | null
   }[]
-  creates: { start_date: string; end_date: string | null; percentage: string }[]
-  deletes: { rate_id: number; start_date: string; end_date: string | null; percentage: string }[]
+  creates: {
+    start_date: string
+    end_date: string | null
+    percentage: string
+    basis: GrossEarningBasis
+  }[]
+  deletes: {
+    rate_id: number
+    start_date: string
+    end_date: string | null
+    percentage: string
+    basis: GrossEarningBasis
+  }[]
 }
 
 // A brand's configured selling window: which sale period ran for which

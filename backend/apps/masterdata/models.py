@@ -91,6 +91,17 @@ class BrandUploadConfig(models.Model):
         return f"{self.brand.brand_code}/{self.product_line}/{self.document_type}"
 
 
+class GrossEarningBasis(models.TextChoices):
+    """What a gross-earning % is applied to (client, 20 Dec). Only the two
+    values every brand's sell-through file carries: MRP value and net sale
+    value. TSP, MSP and a net-of-GST NRV were also asked for; none is in
+    the data, so each waits on the client's definition rather than being
+    offered and silently computed on something else."""
+
+    MRP = "MRP", "MRP"
+    NSV = "NSV", "Net Sales"
+
+
 class BrandGrossEarningRate(models.Model):
     """A brand's gross-earning percentage for a date range -- period-
     aware, not one flat value: a brand can have several of these over
@@ -114,6 +125,11 @@ class BrandGrossEarningRate(models.Model):
         blank=True, null=True, help_text="Open-ended (in effect indefinitely) if blank."
     )
     percentage = models.DecimalField(max_digits=5, decimal_places=2)
+    # MRP for every period that existed before the choice did -- what the
+    # tile already showed (client, 25 Nov: "just change it to MRP").
+    basis = models.CharField(
+        max_length=8, choices=GrossEarningBasis.choices, default=GrossEarningBasis.MRP
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

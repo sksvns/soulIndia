@@ -1,11 +1,12 @@
 import { apiClient } from './client'
-import type { GrossEarningRate, GrossEarningRatePlan } from '../types'
+import type { GrossEarningBasis, GrossEarningRate, GrossEarningRatePlan } from '../types'
 
 export interface GrossEarningRateChangeRequest {
   brandCode: string
   startDate: string
   endDate: string | null
   percentage: string
+  basis: GrossEarningBasis
   rateId?: number | null
 }
 
@@ -15,6 +16,7 @@ function toPayload(request: GrossEarningRateChangeRequest) {
     start_date: request.startDate,
     end_date: request.endDate,
     percentage: request.percentage,
+    basis: request.basis,
     rate_id: request.rateId ?? null,
   }
 }

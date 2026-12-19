@@ -27,6 +27,7 @@ def test_no_existing_periods_is_a_pure_create(brand):
         "start_date": date(2026, 1, 1),
         "end_date": date(2026, 12, 31),
         "percentage": Decimal("5.00"),
+        "basis": "MRP",
     }
     assert plan.updates == []
     assert plan.creates == []
@@ -93,6 +94,7 @@ def test_new_period_entirely_inside_existing_splits_it_in_two(brand):
     assert plan.updates[0] == {
         "rate_id": existing.rate_id,
         "percentage": Decimal("6.00"),
+        "basis": "MRP",
         "old_start_date": date(2025, 1, 1),
         "old_end_date": date(2027, 12, 31),
         "new_start_date": date(2025, 1, 1),
@@ -103,6 +105,7 @@ def test_new_period_entirely_inside_existing_splits_it_in_two(brand):
         "start_date": date(2026, 7, 1),
         "end_date": date(2027, 12, 31),
         "percentage": Decimal("6.00"),
+        "basis": "MRP",
     }
     assert plan.deletes == []
 
@@ -137,6 +140,7 @@ def test_open_ended_existing_period_split_by_a_bounded_new_one(brand):
         "start_date": date(2026, 6, 1),
         "end_date": None,
         "percentage": Decimal("6.00"),
+        "basis": "MRP",
     }
 
 
