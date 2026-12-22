@@ -102,15 +102,26 @@ def _assign_row_brand(canonical, coercion_errors, brand_from) -> None:
 
 
 def _skip_by_value(canonical: dict, rules: list[dict]) -> bool:
-    """skip_row_when: [{"field": ..., "contains": ...}] -- rows that are
-    real lines but carry nothing to load. Pepe's cancelled vouchers
+    """skip_row_when: [{"field": ..., "contains" | "equals": ...}] -- rows
+    that are real lines but carry nothing to load. Killer's freight lines
+    carry COMPANY NAME "." exactly -- "equals", since "contains '.'" would
+    match nearly every name. Pepe's cancelled vouchers
     ("Sales - Cancelled") keep their lines at quantity zero; loading them
     would add nothing but noise and a bill no one can find."""
     for rule in rules:
         value = canonical.get(rule["field"])
-        if value is not None and rule["contains"].upper() in str(value).upper():
+        if value is None:
+            continue
+        text = " ".join(str(value).split()).upper()
+        if "equals" in rule and text == rule["equals"].upper():
+            return True
+        if "contains" in rule and rule["contains"].upper() in text:
             return True
     return False
+
+
+def _header_names(config, field_name: str) -> str:
+    return " / ".join(config.column_map.get(field_name, {}).get("source", [field_name]))
 
 
 def parse_map_validate(brand, config, fileobj, filename: str) -> ParsedRows:
@@ -120,11 +131,25 @@ def parse_map_validate(brand, config, fileobj, filename: str) -> ParsedRows:
     whatever subset of rows has zero errors -- the latter is what every
     upload actually uses today, see this module's docstring).
     """
-    sheet_name = config.validation_rules.get("sheet_name")
-    header_row = int(config.validation_rules.get("header_row", 0))
-    headers, raw_rows = parsing.read_source_file(
-        fileobj, filename, sheet_name=sheet_name, header_row=header_row
+    rules = config.validation_rules
+    derived_fields = rules.get("derived_fields", {})
+    required_fields = rules.get("required_canonical_fields", [])
+    # The headers each required field may go by -- what the sheet and
+    # header row are found from. Derived fields are filled in later, so a
+    # file need not carry them.
+    required_aliases = [
+        config.column_map[f]["source"]
+        for f in required_fields
+        if f not in derived_fields and f in config.column_map
+    ]
+    table = parsing.locate_table(
+        fileobj,
+        filename,
+        required_aliases,
+        sheet_name=rules.get("sheet_name"),
+        header_row=int(rules.get("header_row", 0)),
     )
+    headers, raw_rows = table.headers, table.rows
     # Report furniture: subtotal and grand-total rows the ERP export
     # interleaves with the real lines. Measured on Killer's registers: 420
     # "BILL NO. WISE TOTALS" rows plus a branch total and a grand total in
@@ -140,14 +165,25 @@ def parse_map_validate(brand, config, fileobj, filename: str) -> ParsedRows:
     brand_from = _brand_lookup(config.validation_rules)
     mapped, unmapped = resolve_columns(headers, config.column_map)
 
-    derived_fields = config.validation_rules.get("derived_fields", {})
-    required_fields = config.validation_rules.get("required_canonical_fields", [])
     missing_required = [f for f in required_fields if f not in mapped and f not in derived_fields]
     if missing_required:
+        found = ", ".join(h for h in headers if not h.startswith("Unnamed"))[:400]
+        where = (
+            f"sheet {table.sheet!r} row {table.header_row + 1}"
+            if table.sheet
+            else (f"row {table.header_row + 1}")
+        )
         return ParsedRows(
             canonical_rows=[],
             errors=[
-                IngestionError(0, field_name, None, "required column not found in file")
+                IngestionError(
+                    0,
+                    field_name,
+                    None,
+                    f"required column not found in file -- looked for "
+                    f"{_header_names(config, field_name)} in the first "
+                    f"{parsing.HEADER_SCAN_ROWS} rows of every sheet; {where} has: {found}",
+                )
                 for field_name in missing_required
             ],
         )
