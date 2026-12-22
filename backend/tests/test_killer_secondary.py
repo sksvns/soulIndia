@@ -239,3 +239,35 @@ def test_a_blocked_sales_half_takes_the_purchase_return_with_it(
     assert "Super Admin" in blocked.failure_reason
     assert not FactPurchase.objects.filter(bill_no="R-16").exists()
     assert FactSecondary.objects.count() == 2
+
+
+@pytest.mark.django_db
+@patch("apps.ingestion.backfill.storage")
+def test_uploaded_from_junior_killer_each_line_still_goes_to_its_own_brand(
+    mock_storage, killer, super_admin_user
+):
+    """Junior Killer's Upload page offers the same register (also_for). A
+    file mixing both brands lands exactly as it would under Killer."""
+    junior = DimBrand.objects.get(brand_code="JUNIOR_KILLER")
+    junior_config = BrandUploadConfig.objects.get(
+        brand=junior, document_type=DocumentType.SECONDARY_SALES
+    )
+    mock_storage.get.return_value = _workbook(FILE)
+    batch = UploadBatch.objects.create(
+        brand=junior,
+        config=junior_config,
+        uploaded_by=super_admin_user,
+        file_name="jk.xlsx",
+        object_key="x/jk.xlsx",
+    )
+
+    execute_backfill(batch)
+
+    batch.refresh_from_db()
+    assert batch.status == UploadBatch.Status.LOADED, batch.failure_reason
+    assert {(r.bill_no, r.brand_id) for r in FactSecondary.objects.all()} == {
+        ("GST-2052", killer.brand_id),
+        ("JKL-101", junior.brand_id),
+        ("GSR-540", killer.brand_id),
+    }
+    assert FactPurchase.objects.get(bill_no="R-16").brand_id == killer.brand_id

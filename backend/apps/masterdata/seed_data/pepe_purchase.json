@@ -191,7 +191,14 @@
       "Net Amount equals Item Net Amount on every line; Net Amount is used.",
       "Excel error cells (#N/A in GENDER/CATEGORY/SEASON on 13 lines) read as blank, not as the text '0x2a'.",
       "Sheet and header row are found from the headers (rows 0-9 of every sheet), not from sheet_name/header_row, which are only tried first (client, 22 Dec).",
-      "EAN may be headed EAN CODE, EAN or STOCK NO, in any case (client, 22 Dec: he will always provide it)."
+      "EAN may be headed EAN CODE, EAN or STOCK NO, in any case (client, 22 Dec: he will always provide it).",
+      "also_for PEPE_KIDS/kids: the same export, uploaded from PEPE_KIDS's Upload page (client, 22 Dec: 'I dont see option to load data in Junior Killer'). Rows still go to their own brand by brand_from."
     ]
-  }
+  },
+  "also_for": [
+    {
+      "brand_code": "PEPE_KIDS",
+      "product_line": "kids"
+    }
+  ]
 }
