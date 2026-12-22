@@ -39,7 +39,13 @@
     },
     "barcode": {
       "source": [
-        "Stock No"
+        "Stock No",
+        "EAN CODE",
+        "EAN",
+        "EAN NO",
+        "EAN NO.",
+        "STOCK NO",
+        "STOCK NO."
       ],
       "cast": "barcode"
     },
@@ -183,7 +189,9 @@
       "Purchase returns are negative already (Purchase Return, PURCHASE RETURN KID), the convention fact_purchase uses.",
       "139 'Purchase - Cancelled' lines, all quantity 0, are skipped and counted.",
       "Net Amount equals Item Net Amount on every line; Net Amount is used.",
-      "Excel error cells (#N/A in GENDER/CATEGORY/SEASON on 13 lines) read as blank, not as the text '0x2a'."
+      "Excel error cells (#N/A in GENDER/CATEGORY/SEASON on 13 lines) read as blank, not as the text '0x2a'.",
+      "Sheet and header row are found from the headers (rows 0-9 of every sheet), not from sheet_name/header_row, which are only tried first (client, 22 Dec).",
+      "EAN may be headed EAN CODE, EAN or STOCK NO, in any case (client, 22 Dec: he will always provide it)."
     ]
   }
 }

@@ -10,9 +10,16 @@ assumed -- pyxlsb support was added specifically so the pipeline can ingest
 the real files, alongside keeping xlsx/xls/csv as originally specified.
 """
 
+import csv
+import io
+import itertools
 import logging
+import math
+from dataclasses import dataclass, field
 
 import pandas as pd
+
+from .column_resolver import normalize_header
 
 logger = logging.getLogger(__name__)
 
@@ -85,3 +92,145 @@ def read_source_file(
     headers = list(df.columns)
     rows = df.to_dict(orient="records")
     return headers, rows
+
+
+# How far down each sheet the header row is looked for: the client's
+# exports put it on row 0 (the 26-27 registers) or row 2 (the October ones,
+# under a title banner); the user asked for at least rows 0-5.
+HEADER_SCAN_ROWS = 10
+
+
+@dataclass
+class LocatedTable:
+    headers: list[str]
+    rows: list[dict]
+    sheet: str | None
+    header_row: int
+    # False when no sheet and row carried every required column: the
+    # caller reports what was missing against the configured (or first)
+    # sheet, and `headers` is what that row actually had.
+    matched: bool
+    sheets: list[str] = field(default_factory=list)
+
+
+def _cell_keys(values) -> set[str]:
+    keys = set()
+    for value in values:
+        if value is None or (isinstance(value, float) and math.isnan(value)):
+            continue
+        key = normalize_header(str(value))
+        if key:
+            keys.add(key)
+    return keys
+
+
+def locate_table(
+    fileobj,
+    filename: str,
+    required: list[list[str]],
+    sheet_name: str | None = None,
+    header_row: int = 0,
+) -> LocatedTable:
+    """Finds the sheet and header row from the headers themselves (client,
+    22 Dec: "don't rely on sheet name ... as long as the headers are
+    right it should upload").
+
+    required: for each required field, the header names it may go by. The
+    first (sheet, row) whose cells carry at least one name for every
+    required field is the table. The configured sheet and header row are
+    tried first, so every file that loaded before loads the same way; then
+    every sheet in workbook order, rows 0 to HEADER_SCAN_ROWS - 1. Pepe's
+    five-sheet OVD workbook still routes each config to its own sheet,
+    because their required headers differ (Supplier Name, Party Name,
+    VLOOKUP).
+
+    When no row carries everything, the row carrying the most required
+    headers is still read, so the report names only what is genuinely
+    missing (the 26-27 purchase register: just its EAN) against the file's
+    real headers -- not seven "missing" columns against a data row. With
+    nothing required, or no header recognised at all, it reads the
+    configured sheet (else the first) at the configured row, as
+    read_source_file always did.
+    """
+    extension = "." + filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+
+    if extension == ".csv":
+        # Scanned with the csv module: a short title line above the header
+        # would make pandas infer one column and fail on the header itself.
+        text = io.TextIOWrapper(fileobj, encoding="utf-8-sig", newline="")
+        top = pd.DataFrame(list(itertools.islice(csv.reader(text), HEADER_SCAN_ROWS)))
+        text.detach()
+        row, score = _best_header_row(top, required, header_row) if required else (None, 0)
+        matched = row is not None and score == len(required)
+        row = row if row is not None and score else header_row
+        fileobj.seek(0)
+        df = pd.read_csv(fileobj, dtype=object, skiprows=row, header=0)
+        return _table(df, None, row, matched, [])
+
+    if extension not in ENGINE_BY_EXTENSION:
+        raise ValueError(f"unsupported file extension: {extension!r}")
+    engine = ENGINE_BY_EXTENSION[extension]
+    workbook = pd.ExcelFile(fileobj, engine=engine)
+    names = list(workbook.sheet_names)
+
+    best = (None, None, 0)  # sheet, row, required fields found
+    if required:
+        order = ([sheet_name] if sheet_name in names else []) + [
+            n for n in names if n != sheet_name
+        ]
+        for sheet in order:
+            top = workbook.parse(
+                sheet_name=sheet, header=None, nrows=HEADER_SCAN_ROWS, dtype=object
+            )
+            if engine == "pyxlsb":
+                top = blank_xlsb_errors(top)
+            row, score = _best_header_row(top, required, header_row)
+            if score == len(required):
+                return _table(_parse(workbook, sheet, row, engine), sheet, row, True, names)
+            if score > best[2]:
+                best = (sheet, row, score)
+        if best[2]:
+            sheet, row, _ = best
+            return _table(_parse(workbook, sheet, row, engine), sheet, row, False, names)
+
+    fallback = sheet_name if sheet_name in names else names[0]
+    return _table(
+        _parse(workbook, fallback, header_row, engine), fallback, header_row, False, names
+    )
+
+
+def _best_header_row(
+    top: pd.DataFrame, required: list[list[str]], preferred: int
+) -> tuple[int | None, int]:
+    """(row, how many required fields it carries) for the best row in the
+    first rows of a sheet -- the preferred row wins a tie, then the
+    earliest."""
+    rows = list(range(len(top)))
+    best_row, best_score = None, 0
+    for row in ([preferred] if preferred in rows else []) + [r for r in rows if r != preferred]:
+        keys = _cell_keys(top.iloc[row].tolist())
+        score = sum(
+            any(normalize_header(alias) in keys for alias in aliases) for aliases in required
+        )
+        if score > best_score:
+            best_row, best_score = row, score
+            if score == len(required):
+                break
+    return best_row, best_score
+
+
+def _parse(workbook, sheet, header_row: int, engine: str) -> pd.DataFrame:
+    df = workbook.parse(sheet_name=sheet, dtype=object, header=header_row)
+    return blank_xlsb_errors(df) if engine == "pyxlsb" else df
+
+
+def _table(df: pd.DataFrame, sheet, header_row: int, matched: bool, sheets: list[str]):
+    df.columns = [str(c) for c in df.columns]
+    return LocatedTable(
+        headers=list(df.columns),
+        rows=df.to_dict(orient="records"),
+        sheet=sheet,
+        header_row=header_row,
+        matched=matched,
+        sheets=sheets,
+    )
