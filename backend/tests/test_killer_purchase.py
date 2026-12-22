@@ -155,7 +155,7 @@ def test_an_unexpected_company_is_an_error_not_filed_under_the_upload_brand(conf
     )
 
     assert [r["bill_no"] for r in result.valid_rows] == ["KGD1-1"]
-    assert [(e.field, e.row_no) for e in result.errors] == [("company_name", 2)]
+    assert [(e.field, e.row_no) for e in result.errors] == [("company_name", 5)]  # Excel row
     assert "PEPE" in result.errors[0].reason
 
 

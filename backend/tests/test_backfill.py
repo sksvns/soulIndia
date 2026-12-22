@@ -1,3 +1,5 @@
+import csv
+import io
 import tempfile
 from io import StringIO
 
@@ -103,7 +105,7 @@ def test_backfill_command_loads_good_rows_and_writes_bad_rows_csv(
     # per row_no below).
     stored_csv = storage.get(batch.error_report_key).read().decode("utf-8")
     assert "required field is missing" in stored_csv or "return row" in stored_csv
-    distinct_bad_row_nos = {line.split(",")[0] for line in stored_csv.splitlines()[1:]}
+    distinct_bad_row_nos = {row["Excel Row"] for row in csv.DictReader(io.StringIO(stored_csv))}
     assert len(distinct_bad_row_nos) == len(KILLER_BAD_ROWS)
     with open(csv_out, "rb") as f:
         local_csv = f.read().decode("utf-8")

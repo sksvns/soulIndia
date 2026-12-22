@@ -114,9 +114,7 @@ def test_preview_endpoint_combines_several_selected_months(
     april_rows = [{**KILLER_GOOD_ROWS[0], "BILL NO \nINVOICE NO": 1}]
     # FY 23-24 is April 2023 - March 2024, so "March of FY 23-24" is
     # calendar March 2024.
-    march_rows = [
-        {**KILLER_GOOD_ROWS[0], "NEW DATE": date(2024, 3, 25), "BILL NO \nINVOICE NO": 2}
-    ]
+    march_rows = [{**KILLER_GOOD_ROWS[0], "NEW DATE": date(2024, 3, 25), "BILL NO \nINVOICE NO": 2}]
     _load_rows(brand, config, data_inserter_user, april_rows, "april.xlsx")
     _load_rows(brand, config, data_inserter_user, march_rows, "march.xlsx")
     client = _authed_client(data_inserter_user)
@@ -295,9 +293,7 @@ def test_delete_endpoint_removes_several_selected_months_in_one_request(
 ):
     brand, config = killer_brand_and_config
     april_rows = [{**KILLER_GOOD_ROWS[0], "BILL NO \nINVOICE NO": 1}]
-    march_rows = [
-        {**KILLER_GOOD_ROWS[0], "NEW DATE": date(2024, 3, 25), "BILL NO \nINVOICE NO": 2}
-    ]
+    march_rows = [{**KILLER_GOOD_ROWS[0], "NEW DATE": date(2024, 3, 25), "BILL NO \nINVOICE NO": 2}]
     may_rows = [{**KILLER_GOOD_ROWS[0], "NEW DATE": date(2023, 5, 10), "BILL NO \nINVOICE NO": 3}]
     _load_rows(brand, config, super_admin_user, april_rows, "april.xlsx")
     _load_rows(brand, config, super_admin_user, march_rows, "march.xlsx")
@@ -325,9 +321,7 @@ def test_delete_endpoint_removes_several_selected_months_in_one_request(
 
 
 @pytest.mark.django_db
-def test_delete_endpoint_404s_for_unknown_product_line(
-    killer_brand_and_config, super_admin_user
-):
+def test_delete_endpoint_404s_for_unknown_product_line(killer_brand_and_config, super_admin_user):
     client = _authed_client(super_admin_user)
 
     response = client.post(

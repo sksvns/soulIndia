@@ -153,12 +153,13 @@ def test_kraus_bad_file_fails_with_precise_actionable_errors(kraus_brand_and_con
     for error in result.errors:
         by_row.setdefault(error.row_no, []).append(error)
 
-    assert any(e.field == "barcode" and "missing" in e.reason for e in by_row[1])
-    assert any(e.field == "quantity" and "zero quantity" in e.reason for e in by_row[2])
+    # Excel row numbers: the header is row 1, so data starts on row 2.
+    assert any(e.field == "barcode" and "missing" in e.reason for e in by_row[2])
+    assert any(e.field == "quantity" and "zero quantity" in e.reason for e in by_row[3])
     assert any(
-        e.field == "mrp_value" and "positive value on a return row" in e.reason for e in by_row[3]
+        e.field == "mrp_value" and "positive value on a return row" in e.reason for e in by_row[4]
     )
-    assert any(e.field == "sale_date" for e in by_row[4])
+    assert any(e.field == "sale_date" for e in by_row[5])
 
 
 @pytest.mark.django_db

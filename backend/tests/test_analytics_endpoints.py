@@ -186,9 +186,7 @@ def test_stores_endpoint_store_search_matches_name_or_code(loaded_killer_data, s
     by_name = client.get(
         "/api/analytics/stores/", {"brand_code": "KILLER", "store_search": "aadarsh"}
     )
-    by_code = client.get(
-        "/api/analytics/stores/", {"brand_code": "KILLER", "store_search": "ESIS"}
-    )
+    by_code = client.get("/api/analytics/stores/", {"brand_code": "KILLER", "store_search": "ESIS"})
     no_match = client.get(
         "/api/analytics/stores/", {"brand_code": "KILLER", "store_search": "nonexistent"}
     )

@@ -43,6 +43,10 @@ class UploadBatch(models.Model):
     error_count = models.IntegerField(null=True, blank=True)
     slices = models.JSONField(default=list, blank=True)
     error_report_key = models.CharField(max_length=512, null=True, blank=True)
+    # The rejected rows grouped by column and problem, with Excel row
+    # numbers -- what the Upload page lists so the file can be fixed and
+    # uploaded again (error_report.summarize_errors).
+    error_summary = models.JSONField(default=list, blank=True)
     # Set only for system-level failures (storage/DB errors, bugs) -- row-level
     # data-quality failures use error_count + error_report_key instead. Exists
     # so a batch can never go silently stuck: every failure is visible with a

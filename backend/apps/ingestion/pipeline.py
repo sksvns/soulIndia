@@ -41,6 +41,11 @@ class ParsedRows:
     # skip_row_when_blank in parse_map_validate). Counted, not discarded
     # silently, so a reconciliation can account for every source row.
     skipped: int = 0
+    # Where the table was found and which of the file's own headers each
+    # field was read from -- so an error can be reported the way the person
+    # who must fix the file sees it: sheet, Excel row, column heading.
+    sheet: str | None = None
+    columns: dict[str, list[str]] = field(default_factory=dict)
 
 
 def _brand_lookup(validation_rules: dict) -> list[tuple[str, str | None, dict]] | None:
@@ -95,9 +100,24 @@ def _assign_row_brand(canonical, coercion_errors, brand_from) -> None:
         if brand_id:
             canonical["brand_id"] = brand_id
             return
-    seen = ", ".join(f"{name}={canonical.get(name)!r}" for name, _, _ in brand_from)
+
+    # Worded for the person fixing the file: what the row says, and what it
+    # may say instead.
+    def label(name):
+        return name.replace("_", " ").upper()
+
+    seen = ", ".join(
+        f"{label(name)} {canonical.get(name)!r}"
+        if canonical.get(name) not in (None, "")
+        else f"{label(name)} blank"
+        for name, _, _ in brand_from
+    )
+    allowed = " or ".join(
+        f"{label(name)} one of {', '.join(sorted(k for k in ids if k))}"
+        for name, _, ids in brand_from
+    )
     coercion_errors[brand_from[0][0]] = (
-        f"{seen} is not one of the brands this file is configured to carry"
+        f"not a brand this file can carry ({seen}) -- expected {allowed}"
     )
 
 
@@ -175,6 +195,9 @@ def parse_map_validate(brand, config, fileobj, filename: str) -> ParsedRows:
         )
         return ParsedRows(
             canonical_rows=[],
+            sheet=table.sheet,
+            # Not in the file, so named by the headings it may go by.
+            columns={f: config.column_map.get(f, {}).get("source", [f]) for f in missing_required},
             errors=[
                 IngestionError(
                     0,
@@ -204,7 +227,10 @@ def parse_map_validate(brand, config, fileobj, filename: str) -> ParsedRows:
             if skip_when_value and _skip_by_value(canonical, skip_when_value):
                 skipped += 1
                 continue
-            canonical["_row_no"] = chunk_start + offset + 1  # 1-indexed data row, excl. header
+            # The row number as Excel shows it, so an error can be found in
+            # the file: header_row is 0-based and the first data row sits
+            # just below it. Excel keeps blank rows, so nothing shifts.
+            canonical["_row_no"] = table.header_row + 2 + chunk_start + offset
             if brand_from:
                 _assign_row_brand(canonical, coercion_errors, brand_from)
             canonical["_coercion_errors"] = coercion_errors
@@ -231,7 +257,13 @@ def parse_map_validate(brand, config, fileobj, filename: str) -> ParsedRows:
         )
         canonical_rows.extend(chunk_canonical)
 
-    return ParsedRows(canonical_rows=canonical_rows, errors=all_errors, skipped=skipped)
+    return ParsedRows(
+        canonical_rows=canonical_rows,
+        errors=all_errors,
+        skipped=skipped,
+        sheet=table.sheet,
+        columns=mapped,
+    )
 
 
 def run_pipeline(brand, config, fileobj, filename: str) -> PipelineResult:

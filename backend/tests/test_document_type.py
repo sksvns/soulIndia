@@ -69,7 +69,7 @@ def test_phase_1_seed_files_land_as_tertiary_sales(seeded):
     registers = ["JUNIOR_KILLER", "KILLER", "PEPE", "PEPE_KIDS"]
     assert sorted(by_type[DocumentType.PRIMARY_PURCHASE]) == registers
     assert sorted(by_type[DocumentType.SECONDARY_SALES]) == registers
-    assert sorted(by_type[DocumentType.ORDER]) == ["PEPE", "PEPE_KIDS"]
+    assert sorted(by_type[DocumentType.ORDER]) == registers
 
 
 @pytest.mark.django_db
@@ -86,6 +86,7 @@ def test_one_brand_can_hold_configs_for_several_document_types(seeded):
         DocumentType.TERTIARY_SALES,
         DocumentType.PRIMARY_PURCHASE,
         DocumentType.SECONDARY_SALES,
+        DocumentType.ORDER,
     }
 
 
@@ -174,8 +175,8 @@ def test_upload_404s_when_that_document_type_has_no_config(seeded, data_inserter
         "/api/ingestion/uploads/",
         {
             "file": _file(),
-            "brand_code": "KILLER",
-            "product_line": "menswear",
+            "brand_code": "KRAUS",
+            "product_line": "womenswear",
             "document_type": DocumentType.ORDER,
         },
         format="multipart",

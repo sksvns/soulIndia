@@ -22,7 +22,7 @@ tests, it's just no longer what the upload endpoints call.
 
 import io
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from django.db import transaction
 from django.utils import timezone
@@ -33,7 +33,7 @@ from apps.masterdata.models import DimBrand, DocumentType, PartyType
 
 from . import dimension_resolver, storage
 from .dimension_resolver import normalize_party_name
-from .error_report import build_error_report_csv
+from .error_report import build_error_report_csv, summarize_errors
 from .loader import DataAlterationNotPermitted, load_batch
 from .models import UploadBatch
 from .order_loader import load_order_batch
@@ -50,6 +50,8 @@ class BackfillResult:
     errors: list[IngestionError]
     total_rows: int
     skipped: int = 0
+    sheet: str | None = None
+    columns: dict = field(default_factory=dict)
 
 
 def run_backfill_pipeline(brand, config, fileobj, filename: str) -> BackfillResult:
@@ -77,6 +79,8 @@ def run_backfill_pipeline(brand, config, fileobj, filename: str) -> BackfillResu
         errors=parsed.errors,
         total_rows=len(parsed.canonical_rows),
         skipped=parsed.skipped,
+        sheet=parsed.sheet,
+        columns=parsed.columns,
     )
 
 
@@ -190,16 +194,26 @@ def execute_backfill(batch: UploadBatch) -> BackfillResult:
         report_key = f"error-reports/{batch.batch_id}.csv"
         storage.put(
             report_key,
-            io.BytesIO(build_error_report_csv(result.errors)),
+            io.BytesIO(build_error_report_csv(result.errors, result.sheet, result.columns)),
             content_type="text/csv",
         )
+    # Saved with whichever outcome below; shown on the Upload page.
+    batch.error_summary = summarize_errors(result.errors, result.sheet, result.columns)
 
     if not result.valid_rows:
         batch.status = UploadBatch.Status.FAILED
         batch.error_count = len(result.errors)
         batch.error_report_key = report_key
         batch.finished_at = timezone.now()
-        batch.save(update_fields=["status", "error_count", "error_report_key", "finished_at"])
+        batch.save(
+            update_fields=[
+                "status",
+                "error_count",
+                "error_report_key",
+                "error_summary",
+                "finished_at",
+            ]
+        )
         return result
 
     document_type = batch.config.document_type
@@ -224,6 +238,7 @@ def execute_backfill(batch: UploadBatch) -> BackfillResult:
                 "failure_reason",
                 "error_count",
                 "error_report_key",
+                "error_summary",
                 "finished_at",
             ]
         )
@@ -258,6 +273,7 @@ def execute_backfill(batch: UploadBatch) -> BackfillResult:
             "row_count",
             "error_count",
             "error_report_key",
+            "error_summary",
             "slices",
             "finished_at",
         ]

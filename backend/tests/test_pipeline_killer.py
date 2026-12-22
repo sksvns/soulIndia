@@ -156,13 +156,14 @@ def test_killer_bad_file_fails_with_precise_actionable_errors(killer_brand_and_c
         by_row.setdefault(error.row_no, []).append(error)
 
     # Row 1: missing barcode
-    assert any(e.field == "barcode" and "missing" in e.reason for e in by_row[1])
+    # Excel row numbers: the header is row 1, so data starts on row 2.
+    assert any(e.field == "barcode" and "missing" in e.reason for e in by_row[2])
     # Row 2: zero quantity
-    assert any(e.field == "quantity" and "zero quantity" in e.reason for e in by_row[2])
+    assert any(e.field == "quantity" and "zero quantity" in e.reason for e in by_row[3])
     # Row 3: sign mismatch (negative qty, positive mrp_value)
-    assert any(e.field == "mrp_value" and "return row" in e.reason for e in by_row[3])
+    assert any(e.field == "mrp_value" and "return row" in e.reason for e in by_row[4])
     # Row 4: unparseable date
-    assert any(e.field == "sale_date" for e in by_row[4])
+    assert any(e.field == "sale_date" for e in by_row[5])
 
 
 @pytest.mark.django_db
