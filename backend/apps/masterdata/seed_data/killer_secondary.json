@@ -203,7 +203,8 @@
       "Sheet and header row are found from the headers (rows 0-9 of every sheet), not from sheet_name/header_row, which are only tried first (client, 22 Dec).",
       "EAN may be headed EAN CODE, EAN or STOCK NO, in any case (client, 22 Dec: he will always provide it).",
       "26-27 layout (KLR SEC 26-27.xlsx, 21 Dec): header on row 0, sheet SECONDARY; quantity is TOTAL QTY, size SIZE, category ITEM GROUP NAME, rate RATE; the third tax column is headed 'TAX-' (truncated). No fit column.",
-      "Freight lines (FREIGHT 15, FREIGHT 100... -- 403 in that file) carry COMPANY NAME '.' and no EAN; skipped as non-product rows and counted. Lines under ADDICTION (27) are no configured brand and are reported."
+      "Freight lines (FREIGHT 15, FREIGHT 100... -- 403 in that file) carry COMPANY NAME '.' and no EAN; skipped as non-product rows and counted. Lines under ADDICTION (27) are no configured brand and are reported.",
+      "also_for JUNIOR_KILLER/kids: the same export, uploaded from JUNIOR_KILLER's Upload page (client, 22 Dec: 'I dont see option to load data in Junior Killer'). Rows still go to their own brand by brand_from."
     ],
     "skip_row_when": [
       {
@@ -211,5 +212,11 @@
         "equals": "."
       }
     ]
-  }
+  },
+  "also_for": [
+    {
+      "brand_code": "JUNIOR_KILLER",
+      "product_line": "kids"
+    }
+  ]
 }

@@ -164,7 +164,14 @@
       "Tax is IGST only in this file (inter-state supply). If an intra-state purchase register arrives with CGST/SGST, tax_amount will need both mapped.",
       "Sheet and header row are found from the headers (rows 0-9 of every sheet), not from sheet_name/header_row, which are only tried first (client, 22 Dec).",
       "EAN may be headed EAN CODE, EAN or STOCK NO, in any case (client, 22 Dec: he will always provide it).",
-      "26-27 layout (PRIM KLR 26-27.xlsx, 21 Dec): header on row 0, sheet PURCHASE; mrp_value given as AMOUNT (MRP VALUE) (the MRP x quantity derivation fills it only when absent); tax in CGST(RS), which equals NET - GROSS on all 8,900 lines; category in PRODUCT; SEASON and FIT given. That file carried no EAN at all and was refused; the client will include one."
+      "26-27 layout (PRIM KLR 26-27.xlsx, 21 Dec): header on row 0, sheet PURCHASE; mrp_value given as AMOUNT (MRP VALUE) (the MRP x quantity derivation fills it only when absent); tax in CGST(RS), which equals NET - GROSS on all 8,900 lines; category in PRODUCT; SEASON and FIT given. That file carried no EAN at all and was refused; the client will include one.",
+      "also_for JUNIOR_KILLER/kids: the same export, uploaded from JUNIOR_KILLER's Upload page (client, 22 Dec: 'I dont see option to load data in Junior Killer'). Rows still go to their own brand by brand_from."
     ]
-  }
+  },
+  "also_for": [
+    {
+      "brand_code": "JUNIOR_KILLER",
+      "product_line": "kids"
+    }
+  ]
 }

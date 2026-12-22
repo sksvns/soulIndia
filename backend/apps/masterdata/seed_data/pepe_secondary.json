@@ -198,7 +198,14 @@
       "Freight lines ('Freight Outward', 'Freight Charges') have no Brand and are skipped as non-product rows, along with 1,331 cancelled lines, all quantity 0.",
       "Party names link to the order sheet's VLOOKUP column (23 of its 25 names) and to the dealer list.",
       "Sheet and header row are found from the headers (rows 0-9 of every sheet), not from sheet_name/header_row, which are only tried first (client, 22 Dec).",
-      "EAN may be headed EAN CODE, EAN or STOCK NO, in any case (client, 22 Dec: he will always provide it)."
+      "EAN may be headed EAN CODE, EAN or STOCK NO, in any case (client, 22 Dec: he will always provide it).",
+      "also_for PEPE_KIDS/kids: the same export, uploaded from PEPE_KIDS's Upload page (client, 22 Dec: 'I dont see option to load data in Junior Killer'). Rows still go to their own brand by brand_from."
     ]
-  }
+  },
+  "also_for": [
+    {
+      "brand_code": "PEPE_KIDS",
+      "product_line": "kids"
+    }
+  ]
 }

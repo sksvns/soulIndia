@@ -64,8 +64,12 @@ def test_phase_1_seed_files_land_as_tertiary_sales(seeded):
         "PEPE",
         "PEPE_KIDS",
     ]
-    assert sorted(by_type[DocumentType.PRIMARY_PURCHASE]) == ["KILLER", "PEPE"]
-    assert sorted(by_type[DocumentType.SECONDARY_SALES]) == ["KILLER", "PEPE"]
+    # Junior Killer and Pepe Kids share their siblings' register layouts
+    # (also_for), so each brand of the two groups has its own entry point.
+    registers = ["JUNIOR_KILLER", "KILLER", "PEPE", "PEPE_KIDS"]
+    assert sorted(by_type[DocumentType.PRIMARY_PURCHASE]) == registers
+    assert sorted(by_type[DocumentType.SECONDARY_SALES]) == registers
+    assert sorted(by_type[DocumentType.ORDER]) == ["PEPE", "PEPE_KIDS"]
 
 
 @pytest.mark.django_db
