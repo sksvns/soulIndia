@@ -71,7 +71,7 @@ def test_process_upload_batch_on_a_bad_file_fails_with_downloadable_error_report
     assert batch.finished_at is not None
 
     report_bytes = storage.get(batch.error_report_key).read().decode()
-    assert "row_no,field,value,reason" in report_bytes
+    assert "Sheet,Excel Row,Column,Value,Problem" in report_bytes
     assert "zero quantity" in report_bytes
 
 
@@ -116,7 +116,7 @@ def test_process_upload_batch_on_a_mixed_file_loads_good_rows_and_reports_bad_on
     assert FactSales.objects.filter(batch=batch).count() == len(KILLER_GOOD_ROWS)
 
     report_bytes = storage.get(batch.error_report_key).read().decode()
-    assert "row_no,field,value,reason" in report_bytes
+    assert "Sheet,Excel Row,Column,Value,Problem" in report_bytes
 
 
 @pytest.mark.django_db

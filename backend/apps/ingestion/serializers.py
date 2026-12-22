@@ -17,6 +17,7 @@ class UploadBatchSerializer(serializers.ModelSerializer):
             "error_count",
             "slices",
             "error_report_key",
+            "error_summary",
             "failure_reason",
             "season",
             "started_at",

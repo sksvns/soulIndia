@@ -16,6 +16,7 @@ import { isAxiosError } from 'axios'
 import { fetchUploadConfigs } from '../api/masterdata'
 import { downloadErrorReport } from '../api/ingestion'
 import { useAuth } from '../auth/AuthContext'
+import { UploadErrorList } from '../components/UploadErrorList'
 import { useOperations } from '../operations/OperationsContext'
 import type { DocumentType, UploadConfig, UploadStatus } from '../types'
 
@@ -237,13 +238,17 @@ export function UploadPage() {
                 </Descriptions.Item>
               )}
             </Descriptions>
+            <UploadErrorList
+              groups={uploadBatch.error_summary ?? []}
+              total={uploadBatch.error_count ?? 0}
+            />
             {uploadBatch.error_report_key && (
               <Button
                 style={{ marginTop: 12 }}
                 icon={<DownloadOutlined />}
                 onClick={handleDownloadErrorReport}
               >
-                Download error report
+                Download Error Report (every row)
               </Button>
             )}
           </Card>

@@ -427,6 +427,18 @@ export type UploadStatus =
   | 'loaded'
   | 'rolled_back'
 
+export interface UploadErrorGroup {
+  sheet: string | null
+  // The heading as it is in the uploaded file.
+  column: string
+  problem: string
+  count: number
+  // The first few Excel row numbers; empty when the file as a whole is at
+  // fault, e.g. a missing column.
+  rows: number[]
+  values: string[]
+}
+
 export interface UploadBatch {
   batch_id: number
   brand_code: string
@@ -436,6 +448,9 @@ export interface UploadBatch {
   error_count: number | null
   slices: unknown[]
   error_report_key: string | null
+  // The rejected rows grouped by column and problem (largest first, at most
+  // 10 groups), with Excel row numbers -- what to fix before re-uploading.
+  error_summary: UploadErrorGroup[]
   failure_reason: string | null
   // Order uploads only: the season the sheet was loaded as.
   season: string | null

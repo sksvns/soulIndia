@@ -67,9 +67,7 @@ def test_delete_by_filter_does_not_touch_a_different_month(
 ):
     brand, config = killer_brand_and_config
     april_rows = [{**KILLER_GOOD_ROWS[0], "BILL NO \nINVOICE NO": 1}]
-    march_rows = [
-        {**KILLER_GOOD_ROWS[0], "NEW DATE": date(2023, 3, 25), "BILL NO \nINVOICE NO": 2}
-    ]
+    march_rows = [{**KILLER_GOOD_ROWS[0], "NEW DATE": date(2023, 3, 25), "BILL NO \nINVOICE NO": 2}]
     _load(brand, config, super_admin_user, april_rows, "april.xlsx")
     _load(brand, config, super_admin_user, march_rows, "march.xlsx")
     assert FactSales.objects.filter(brand=brand).count() == 2
@@ -138,9 +136,7 @@ def test_delete_by_filter_scopes_by_product_line_not_just_brand(
     # rather than a product_line under Pepe); this keeps the two configs'
     # (store, month) slices from colliding under ADR-0003's replace check,
     # which is scoped by store, not product_line.
-    footwear_rows = [
-        {**KILLER_GOOD_ROWS[0], "STORE CODE": "ESIS999", "BILL NO \nINVOICE NO": 999}
-    ]
+    footwear_rows = [{**KILLER_GOOD_ROWS[0], "STORE CODE": "ESIS999", "BILL NO \nINVOICE NO": 999}]
     _load(brand, footwear_config, super_admin_user, footwear_rows, "footwear.xlsx")
     assert FactSales.objects.filter(brand=brand).count() == 4
 
@@ -307,9 +303,7 @@ def test_months_with_data_lists_every_month_that_has_rows(
     april_rows = [{**KILLER_GOOD_ROWS[0], "BILL NO \nINVOICE NO": 1}]
     # FY 23-24 runs April 2023 - March 2024, so "March of FY 23-24" is
     # calendar March 2024, not March 2023 (that's FY 22-23).
-    march_rows = [
-        {**KILLER_GOOD_ROWS[0], "NEW DATE": date(2024, 3, 25), "BILL NO \nINVOICE NO": 2}
-    ]
+    march_rows = [{**KILLER_GOOD_ROWS[0], "NEW DATE": date(2024, 3, 25), "BILL NO \nINVOICE NO": 2}]
     _load(brand, config, super_admin_user, april_rows, "april.xlsx")
     _load(brand, config, super_admin_user, march_rows, "march.xlsx")
 
@@ -336,9 +330,7 @@ def test_delete_by_filter_removes_several_selected_months_leaves_others(
 ):
     brand, config = killer_brand_and_config
     april_rows = [{**KILLER_GOOD_ROWS[0], "BILL NO \nINVOICE NO": 1}]
-    march_rows = [
-        {**KILLER_GOOD_ROWS[0], "NEW DATE": date(2024, 3, 25), "BILL NO \nINVOICE NO": 2}
-    ]
+    march_rows = [{**KILLER_GOOD_ROWS[0], "NEW DATE": date(2024, 3, 25), "BILL NO \nINVOICE NO": 2}]
     may_rows = [{**KILLER_GOOD_ROWS[0], "NEW DATE": date(2023, 5, 10), "BILL NO \nINVOICE NO": 3}]
     _load(brand, config, super_admin_user, april_rows, "april.xlsx")
     _load(brand, config, super_admin_user, march_rows, "march.xlsx")
@@ -358,9 +350,7 @@ def test_preview_delete_combines_totals_across_several_selected_months(
 ):
     brand, config = killer_brand_and_config
     april_rows = [{**KILLER_GOOD_ROWS[0], "BILL NO \nINVOICE NO": 1}]
-    march_rows = [
-        {**KILLER_GOOD_ROWS[0], "NEW DATE": date(2024, 3, 25), "BILL NO \nINVOICE NO": 2}
-    ]
+    march_rows = [{**KILLER_GOOD_ROWS[0], "NEW DATE": date(2024, 3, 25), "BILL NO \nINVOICE NO": 2}]
     _load(brand, config, super_admin_user, april_rows, "april.xlsx")
     _load(brand, config, super_admin_user, march_rows, "march.xlsx")
 
@@ -378,9 +368,7 @@ def test_multi_month_delete_is_audited_once_for_the_whole_selection(
 ):
     brand, config = killer_brand_and_config
     april_rows = [{**KILLER_GOOD_ROWS[0], "BILL NO \nINVOICE NO": 1}]
-    march_rows = [
-        {**KILLER_GOOD_ROWS[0], "NEW DATE": date(2024, 3, 25), "BILL NO \nINVOICE NO": 2}
-    ]
+    march_rows = [{**KILLER_GOOD_ROWS[0], "NEW DATE": date(2024, 3, 25), "BILL NO \nINVOICE NO": 2}]
     _load(brand, config, super_admin_user, april_rows, "april.xlsx")
     _load(brand, config, super_admin_user, march_rows, "march.xlsx")
 

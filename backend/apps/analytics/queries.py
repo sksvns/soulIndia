@@ -735,9 +735,7 @@ FISCAL_MONTHS = [
 ]
 
 
-def l2l_comparison(
-    brand_ids: list[int], financial_years: list[str], filters: dict = None
-) -> dict:
+def l2l_comparison(brand_ids: list[int], financial_years: list[str], filters: dict = None) -> dict:
     """Like-for-like: the same fiscal month compared across several
     financial years side by side (client request) -- one series per
     selected year, every series zero-filled across all twelve months so

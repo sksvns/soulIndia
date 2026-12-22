@@ -17,6 +17,7 @@ CONFIG_FILES = [
     "pepe_purchase.json",
     "pepe_secondary.json",
     "pepe_order.json",
+    "killer_order.json",
 ]
 
 

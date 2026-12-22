@@ -1,0 +1,157 @@
+{
+  "brand_code": "KILLER",
+  "product_line": "menswear",
+  "document_type": "order",
+  "date_source": "none -- the season is named at upload",
+  "source_file_reference": "No Killer order sheet seen yet -- the client is to send it in Pepe's PEPE - ORDER layout (23 Dec).",
+  "sheet_name": "KILLER - ORDER",
+  "column_map": {
+    "party_name": {
+      "source": [
+        "VLOOKUP",
+        "PARTY NAME",
+        "RETAILER",
+        "RETAILER NAME"
+      ],
+      "cast": "str"
+    },
+    "barcode": {
+      "source": [
+        "EAN Code",
+        "EAN CODE",
+        "EAN",
+        "EAN NO",
+        "EAN NO.",
+        "STOCK NO",
+        "STOCK NO."
+      ],
+      "cast": "barcode"
+    },
+    "article_code": {
+      "source": [
+        "ARTICLE NO",
+        "ITEM CODE"
+      ],
+      "cast": "str"
+    },
+    "category": {
+      "source": [
+        "CATEGORY"
+      ],
+      "cast": "str"
+    },
+    "sub_category": {
+      "source": [
+        "FINAL CATEGORY"
+      ],
+      "cast": "str"
+    },
+    "gender": {
+      "source": [
+        "GENDER"
+      ],
+      "cast": "str"
+    },
+    "fit": {
+      "source": [
+        "Fit"
+      ],
+      "cast": "str"
+    },
+    "color": {
+      "source": [
+        "COLOUR"
+      ],
+      "cast": "str"
+    },
+    "size": {
+      "source": [
+        "SIZE"
+      ],
+      "cast": "str"
+    },
+    "unit_mrp": {
+      "source": [
+        "MRP"
+      ],
+      "cast": "decimal"
+    },
+    "quantity": {
+      "source": [
+        "ORDER QTY",
+        "ORDER QUANTITY",
+        "QTY"
+      ],
+      "cast": "int"
+    },
+    "order_line": {
+      "source": [
+        "LINE"
+      ],
+      "cast": "str"
+    },
+    "company_name": {
+      "source": [
+        "COMPANY NAME",
+        "BRAND"
+      ],
+      "cast": "str"
+    }
+  },
+  "extra_source_columns": [],
+  "validation_rules": {
+    "required_canonical_fields": [
+      "party_name",
+      "barcode",
+      "quantity"
+    ],
+    "header_row": 1,
+    "skip_row_when_blank": [
+      "barcode",
+      "party_name"
+    ],
+    "brand_from": [
+      {
+        "field": "company_name",
+        "values": {
+          "KILLER": "KILLER",
+          "JUNIOR KILLER": "JUNIOR_KILLER"
+        }
+      },
+      {
+        "field": "gender",
+        "values": {
+          "MENS": "KILLER",
+          "MEN": "KILLER",
+          "BOYS": "JUNIOR_KILLER",
+          "GIRLS": "JUNIOR_KILLER",
+          "KIDS": "JUNIOR_KILLER"
+        }
+      }
+    ],
+    "derived_fields": {
+      "mrp_value": {
+        "reason": "MRP is per unit; mrp_value = MRP x ORDER QTY, which is what ORDER MRP VAL holds in lakhs."
+      }
+    },
+    "notes": [
+      "Same layout as Pepe's PEPE - ORDER sheet (client, 23 Dec: 'same format me enable killer'): one line per retailer per EAN, the season named at upload and replaced as a unit across Killer and Junior Killer.",
+      "Brand: COMPANY NAME (KILLER / JUNIOR KILLER) when the sheet has it, as in Killer's registers; else GENDER (MENS Killer; BOYS / GIRLS / KIDS Junior Killer). GENDER is therefore not required, unlike Pepe's.",
+      "party_name is the retailer as the sales register names it (VLOOKUP, as in Pepe's sheet, or PARTY NAME).",
+      "own_stock: a party containing BUFFER is Soul India's own stock -- in the primary tier, not the secondary.",
+      "Sheet and header row are found from the headers (rows 0-9 of every sheet).",
+      "also_for JUNIOR_KILLER/kids: the same sheet uploaded from Junior Killer's Upload page."
+    ],
+    "own_stock": {
+      "party_contains": [
+        "BUFFER"
+      ]
+    }
+  },
+  "also_for": [
+    {
+      "brand_code": "JUNIOR_KILLER",
+      "product_line": "kids"
+    }
+  ]
+}

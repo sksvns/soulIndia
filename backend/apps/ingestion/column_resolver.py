@@ -41,8 +41,11 @@ def resolve_columns(headers: list[str], column_map: dict) -> tuple[dict[str, lis
         candidates = []
         for candidate in spec.get("source", []):
             normalized_candidate = normalize_header(candidate)
-            if normalized_candidate in normalized_to_raw:
-                candidates.append(normalized_to_raw[normalized_candidate])
+            raw = normalized_to_raw.get(normalized_candidate)
+            # Aliases differing only in case ("EAN Code", "EAN CODE") name
+            # the same column; list it once.
+            if raw is not None and raw not in candidates:
+                candidates.append(raw)
                 consumed.add(normalized_candidate)
         if candidates:
             mapped[canonical_field] = candidates

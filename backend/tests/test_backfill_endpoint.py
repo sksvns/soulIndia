@@ -114,7 +114,7 @@ def test_backfill_endpoint_end_to_end_loads_good_rows_and_reports_bad_ones(
     assert report_response.status_code == 200
     assert report_response["Content-Type"] == "text/csv"
     body = report_response.content.decode("utf-8")
-    assert "row_no,field,value,reason" in body
+    assert "Sheet,Excel Row,Column,Value,Problem" in body
     assert "required field is missing" in body or "return row" in body
 
 
@@ -173,7 +173,7 @@ def test_error_report_download_works_for_a_regular_failed_upload_too(
 
     assert response.status_code == 200
     body = response.content.decode("utf-8")
-    assert "row_no,field,value,reason" in body
+    assert "Sheet,Excel Row,Column,Value,Problem" in body
 
 
 @pytest.mark.django_db
